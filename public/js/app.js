@@ -74,7 +74,7 @@ async function handleRoomListenerError(error, roomId, fallback) {
     try {
       const roomSnapshot = await getDoc(doc(db, 'rooms', roomId));
       const room = roomSnapshot.exists() ? roomSnapshot.data() : null;
-      if (!room || room.status !== 'active') return;
+      if (!room || room.status !== 'active' || (room.expiresAt?.toMillis && room.expiresAt.toMillis() <= Date.now())) return;
     } catch {}
   }
   if (currentRoomCode === roomId) showToast(firebaseErrorMessage(error, fallback));
@@ -1353,10 +1353,8 @@ function openChat(code, { creator = false, mode = lanMode ? 'lan' : 'firebase' }
   // Real-time Firestore Listeners
   if (mode === 'lan') {
     const updateLocalRoom = room => {
-      if (!room || room.status === 'deleted') {
-        if (!isRoomHost) {
-          showRoomDeletedNotice();
-        }
+      if (!room || room.status === 'deleted' || (room.expiresAt?.toMillis && room.expiresAt.toMillis() <= Date.now())) {
+        showRoomDeletedNotice();
         return;
       }
       setRoomExpiry(room.expiresAt);
@@ -1398,10 +1396,8 @@ function openChat(code, { creator = false, mode = lanMode ? 'lan' : 'firebase' }
           }
           return;
         }
-        if (room.status === 'deleted') {
-          if (!isRoomHost && currentRoomCode === code) {
-            showRoomDeletedNotice();
-          }
+        if (room.status === 'deleted' || (room.expiresAt?.toMillis && room.expiresAt.toMillis() <= Date.now())) {
+          if (currentRoomCode === code) showRoomDeletedNotice();
           return;
         }
         if (room.ownerId && user?.uid && room.ownerId === user.uid) {

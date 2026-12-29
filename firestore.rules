@@ -22,7 +22,8 @@ service cloud.firestore {
 
     function roomIsActive(roomId) {
       return roomExists(roomId)
-        && get(/databases/$(database)/documents/rooms/$(roomId)).data.status == 'active';
+        && get(/databases/$(database)/documents/rooms/$(roomId)).data.status == 'active'
+        && get(/databases/$(database)/documents/rooms/$(roomId)).data.expiresAt > request.time;
     }
 
     match /rooms/{roomId} {
@@ -51,6 +52,7 @@ service cloud.firestore {
         && (
           (
             request.resource.data.status == 'active'
+            && resource.data.expiresAt > request.time
             && request.resource.data.devices is list
             && request.resource.data.devices.size() <= 2
             && request.resource.data.activeUsers == request.resource.data.devices.size()

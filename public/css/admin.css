@@ -411,3 +411,27 @@ body.admin-page {
   .admin-panel { padding: 15px; }.admin-legend { justify-content: flex-start; margin-top: 9px; }.admin-panel-heading { display: block; }.admin-chart-wrap { height: 180px; }
   .admin-room-detail { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* Clean admin surface refinement */
+body.admin-page { background: radial-gradient(circle at 80% -10%, color-mix(in srgb, var(--surface-3) 55%, transparent), transparent 34rem), var(--bg); }
+.admin-shell { width: min(1160px, calc(100% - 56px)); padding-top: 22px; }
+.admin-header { min-height: 52px; border-bottom: 1px solid color-mix(in srgb, var(--line) 70%, transparent); }
+.admin-brand { font-size: 14px; }.admin-brand img { width: 27px; height: 27px; }.admin-header-actions { gap: 18px; }
+.admin-intro { max-width: 640px; padding: clamp(64px, 9vw, 105px) 0 42px; }.admin-intro h1 { margin-top: 18px; font-size: clamp(42px, 6vw, 68px); }.admin-intro p { max-width: 410px; font-size: 15px; }
+.admin-signin { max-width: 470px; padding: 34px; border-radius: 16px; box-shadow: var(--shadow-md); }.admin-signin-icon { width: 44px; height: 44px; border-radius: 14px; }.admin-signin h2 { font-size: 21px; }
+.admin-dashboard { padding: 0 0 12px; border: 0; background: transparent; }
+.admin-dashboard-top { padding: 0 0 22px; border-bottom: 1px solid color-mix(in srgb, var(--line) 70%, transparent); }.admin-dashboard-top h2 { font-size: 22px; }.admin-session { gap: 11px; }
+.admin-toolbar { margin-top: 18px; padding: 10px; border: 1px solid var(--line); border-radius: 12px; background: color-mix(in srgb, var(--surface) 88%, transparent); box-shadow: var(--shadow-sm); }
+.admin-periods { gap: 4px; }.admin-periods button, .admin-custom-range input, .admin-custom-range button, .admin-toolbar > .admin-refresh { min-height: 34px; border-radius: 8px; }.admin-periods button { border-color: transparent; }.admin-periods button:hover { background: var(--surface-2); color: var(--ink); }.admin-periods button[aria-pressed="true"] { border-color: var(--ink); }
+.admin-custom-range { padding-left: 9px; border-left: 1px solid var(--line); }.admin-custom-range input { background: var(--surface-2); }.admin-custom-range button { box-shadow: var(--shadow-sm); }
+.admin-range { margin: 10px 2px 15px; font-size: 10px; }
+.admin-metrics { gap: 12px; }.admin-metric-card { padding: 17px; border-radius: 13px; background: var(--surface); box-shadow: var(--shadow-sm); transition: transform .18s ease, box-shadow .18s ease; }.admin-metric-card:hover { transform: translateY(-2px); box-shadow: var(--shadow-md); }.admin-metric-icon { width: 36px; height: 36px; border-radius: 10px; }.admin-metric-card > span { margin-top: 17px; }
+.admin-insights { gap: 9px; }.admin-insights > div { padding: 13px 14px; border-radius: 10px; background: color-mix(in srgb, var(--surface) 70%, var(--surface-2)); }
+.admin-panel { padding: 21px; border-radius: 13px; box-shadow: var(--shadow-sm); }.admin-panel h3 { font-size: 18px; }.admin-panel-kicker { font-size: 9px; }.admin-analytics-grid, .admin-rooms-panel, .admin-management-panel { margin-top: 12px; }
+.admin-chart-wrap { height: 226px; margin-top: 18px; }.admin-mix { gap: 17px; margin-top: 30px; }.admin-panel-footnote { margin-top: 28px; }
+.admin-table-wrap { margin-top: 17px; }.admin-table-wrap th { padding: 9px 10px; letter-spacing: .04em; text-transform: uppercase; }.admin-table-wrap td { padding: 13px 10px; }.admin-table-wrap tbody tr { transition: background .15s ease; }.admin-table-wrap tbody tr:hover { background: var(--surface-2); }
+.admin-room-actions button, .admin-management-actions button { border-radius: 7px; transition: background .15s ease, border-color .15s ease; }.admin-room-actions button:hover, .admin-management-actions button:hover { background: var(--surface-2); }
+.admin-selected-placeholder { background: var(--surface-2); }.admin-room-detail div { border: 1px solid color-mix(in srgb, var(--line) 65%, transparent); background: var(--surface-2); }
+.admin-data-note { margin-top: 20px; padding-top: 15px; border-top: 1px solid color-mix(in srgb, var(--line) 60%, transparent); }
+@media (max-width: 760px) { .admin-toolbar { align-items: stretch; }.admin-periods { width: 100%; }.admin-periods button { flex: 1; }.admin-custom-range { width: 100%; padding: 9px 0 0; border-top: 1px solid var(--line); border-left: 0; }.admin-toolbar > .admin-refresh { margin-left: 0; } }
+@media (max-width: 520px) { .admin-shell { width: calc(100% - 32px); }.admin-intro { padding-top: 54px; }.admin-dashboard-top { gap: 12px; }.admin-session span { max-width: 145px; }.admin-panel { padding: 16px; }.admin-metric-card { padding: 14px; }.admin-metric-card strong { font-size: 27px; }.admin-insights strong { font-size: 14px; } }

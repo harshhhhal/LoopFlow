@@ -51,6 +51,11 @@ async function loadMetrics(period) {
   const userIds = new Set(usersSnapshot.docs.map(user => user.id));
   roomsSnapshot.docs.forEach(room => { if (room.data().ownerId) userIds.add(room.data().ownerId); });
   const roomData = roomsSnapshot.docs.map(room => ({ id: room.id, ...room.data() })).sort((a, b) => asDate(b.createdAt) - asDate(a.createdAt));
+  const expiredRooms = roomData.filter(room => room.status === 'active' && asDate(room.expiresAt)?.getTime() <= Date.now());
+  if (expiredRooms.length) {
+    await Promise.all(expiredRooms.map(room => updateDoc(doc(firestoreDb, 'rooms', room.id), { status: 'deleted', activeUsers: 0 })));
+    expiredRooms.forEach(room => { room.status = 'deleted'; room.activeUsers = 0; });
+  }
   const records = { users: usersSnapshot.docs.map(item => item.data()), rooms: roomData, messages: messagesSnapshot.docs.map(item => item.data()), files: filesSnapshot.docs.map(item => item.data()) };
   return { totals: { users: userIds.size, roomsCreated: roomData.length, filesTransferred: records.files.length, messagesExchanged: records.messages.length }, records, label };
 }
