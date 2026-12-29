@@ -65,7 +65,12 @@
         <button type="button" class="admin-refresh" id="admin-refresh" aria-label="Refresh metrics"><i data-lucide="refresh-cw"></i><span>Refresh</span></button>
       </div>
       <p class="admin-range" id="admin-range" aria-live="polite"></p>
+      <nav class="admin-tabs" role="tablist" aria-label="Admin sections">
+        <button type="button" role="tab" aria-selected="true" data-admin-tab="overview">Overview</button>
+        <button type="button" role="tab" aria-selected="false" data-admin-tab="rooms">Room logs</button>
+      </nav>
 
+      <div class="admin-tab-panel" data-admin-panel="overview">
       <div class="admin-metrics" id="admin-metrics" aria-live="polite">
         <article class="admin-metric-card">
           <div class="admin-metric-icon"><i data-lucide="users-round"></i></div>
@@ -106,7 +111,9 @@
           <div class="admin-mix" id="admin-mix"></div>
         </section>
       </div>
+      </div>
 
+      <div class="admin-tab-panel" data-admin-panel="rooms" hidden>
       <section class="admin-panel admin-rooms-panel">
         <div class="admin-panel-heading"><div><span class="admin-panel-kicker">ROOM LOGS</span><h3>Room activity</h3></div><span class="admin-live-dot"><i></i> Live data</span></div>
         <div class="admin-table-wrap"><table><thead><tr><th>Room</th><th>Created</th><th>Expires</th><th>Duration</th><th>Status</th><th>Users</th><th>Owner</th><th>Manage</th></tr></thead><tbody id="admin-recent-rooms"></tbody></table></div>
@@ -114,10 +121,11 @@
         <button class="admin-load-more" id="admin-load-more" type="button" hidden>Load more rooms</button>
       </section>
 
-      <section class="admin-panel admin-management-panel">
+      <section class="admin-panel admin-management-panel" id="admin-management-panel" hidden>
         <div class="admin-panel-heading"><div><span class="admin-panel-kicker">DATA MANAGEMENT</span><h3>Selected room</h3></div><span class="admin-management-status" id="admin-management-status">Choose a room from the log</span></div>
         <div class="admin-selected-room" id="admin-selected-room"><div class="admin-selected-placeholder"><i data-lucide="mouse-pointer-click"></i><span>Select a room</span></div></div>
       </section>
+      </div>
 
     </section>
   </main>
