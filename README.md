@@ -5,8 +5,7 @@
 ### Move text, links, and files between devices—then forget the room.
 
 [![Live Demo](https://img.shields.io/badge/🌐_Live_Demo-loopfloww.vercel.app-4285F4?style=for-the-badge)](https://loopfloww.vercel.app/)
-[![Node.js](https://img.shields.io/badge/Node.js-20+-339933?style=flat-square&logo=node.js&logoColor=white)](https://nodejs.org/)
-[![Firebase](https://img.shields.io/badge/Firebase-Optional-FFCA28?style=flat-square&logo=firebase&logoColor=black)](https://firebase.google.com/)
+[![Firebase](https://img.shields.io/badge/Firebase-Cloud-FFCA28?style=flat-square&logo=firebase&logoColor=black)](https://firebase.google.com/)
 [![License](https://img.shields.io/badge/License-MIT-blue?style=flat-square)](LICENSE)
 
 **No accounts • No tracking • Temporary rooms • QR code sharing**
@@ -19,13 +18,7 @@
 
 ## Project layout
 
-The repository keeps deployable browser files in `public/`, browser modules in `public/js/`, styles in `public/css/`, and images/icons in `public/assets/`. The dependency-free LAN companion lives in `server/lan-server.js`. Firebase rules, indexes, hosting configuration, and Vercel configuration remain at the root because their CLIs expect those locations.
-
-Start the LAN companion from the project root with:
-
-```bash
-node server/lan-server.js
-```
+The repository keeps deployable browser files in `public/`, browser modules in `public/js/`, styles in `public/css/`, and images/icons in `public/assets/`. Firebase rules, indexes, hosting configuration, and Vercel configuration remain at the root because their CLIs expect those locations.
 
 ## ✨ Features
 
@@ -49,66 +42,19 @@ flowchart LR
 - **📱 QR Code Sharing** - Instantly join rooms by scanning QR codes
 - **🔢 Six-Digit Codes** - Simple manual room codes as an alternative
 - **💾 Batch Downloads** - Download all room content as a single ZIP file
-- **🌐 Dual Mode** - Works on LAN (local network) or internet (via Firebase)
 - **📲 PWA Support** - Install as a standalone app on mobile/desktop
 - **🎨 Clean Interface** - Simple, intuitive design that gets out of your way
 
 ### 🔐 Privacy & Security
 
 - **Temporary by design** - Rooms auto-delete after expiration
-- **No persistent storage** - LAN mode keeps data only in memory
-- **Local-first** - Prioritizes LAN connections when available
 - **Minimal data collection** - No tracking, no analytics, no user profiles
 
 ---
 
 ## 🚀 Quick Start
 
-### Option 1: Use the Hosted Version
-
 Visit **[loopfloww.vercel.app](https://loopfloww.vercel.app/)** and start sharing immediately.
-
-### Option 2: Run on Your Local Network (Recommended)
-
-Perfect for quick transfers between devices on the same Wi-Fi network:
-
-#### Prerequisites
-
-- **Node.js 20+** ([Download here](https://nodejs.org/))
-
-#### Steps
-
-1. **Download or clone this repository**
-   ```bash
-   git clone https://github.com/yourusername/LoopFlow.git
-   cd LoopFlow
-   ```
-
-2. **Start the LAN server**
-   ```bash
-   node server/lan-server.js
-   ```
-
-3. **Open on host device**
-   
-   Navigate to [http://localhost:3847](http://localhost:3847)
-
-4. **Join from other device(s)**
-   
-   Scan the QR code or enter the six-digit room code
-
-5. **Start sharing!**
-
-> **💡 Tip:** Allow Node.js through your firewall if prompted. The server runs on port `3847` by default. Change it with the `LOOPFLOW_PORT` environment variable.
-
-**Example with custom port:**
-```bash
-# Windows PowerShell
-$env:LOOPFLOW_PORT=8080; node server/lan-server.js
-
-# macOS/Linux
-LOOPFLOW_PORT=8080 node server/lan-server.js
-```
 
 ---
 
@@ -121,37 +67,16 @@ LOOPFLOW_PORT=8080 node server/lan-server.js
 3. **Join & Transfer** - Other device(s) join and start sharing content
 4. **Auto-Cleanup** - Room expires and all data is deleted automatically
 
-### Connection Modes
+### Web Connections
 
 | Mode | Use Case | Data Storage | Speed | Setup Required |
 |------|----------|--------------|-------|----------------|
-| **🏠 LAN** | Same Wi-Fi network | Server memory | Fastest | Just run `node server/lan-server.js` |
 | **🌐 Firebase** | Internet/Different networks | Cloud Firestore | Fast | Firebase project setup |
 | **🔗 WebRTC** | Direct peer-to-peer | Client devices | Variable | Automatic fallback |
 
 ---
 
 ## 🛠️ Deployment Options
-
-### LAN Server (Local Network)
-
-**Best for:** Quick, private transfers on your home or office network
-
-**Features:**
-- ⚡ Fastest transfer speeds
-- 🔒 Data stays on your network
-- 💾 Zero cloud storage costs
-- 🚫 No internet dependency
-
-**How it works:**
-- Rooms stored in server memory
-- Cleared on expiration or server restart
-- Serves the web app at `http://localhost:3847`
-- Accessible to devices on the same network
-
-**Important:** Use the server's HTTP address, not `file://` (don't open `index.html` directly).
-
----
 
 ### Firebase (Internet Rooms)
 
@@ -236,14 +161,6 @@ Upload all files to your hosting provider. Ensure:
 - HTTPS is enabled
 - Your domain is added to Firebase authorized domains
 
-#### Connection Behavior
-
-The app intelligently chooses the best connection method:
-
-1. **First:** Tries LAN server (if available)
-2. **Then:** Falls back to Firebase
-3. **Finally:** Shows local demo if neither is available
-
 > Both devices must use the same deployed app and Firebase project to share a room.
 
 ---
@@ -259,7 +176,6 @@ The app intelligently chooses the best connection method:
 
 2. **Data Encryption**
    - ❌ Firebase data is **NOT end-to-end encrypted**
-   - ✅ LAN data stays in memory (not written to disk)
    - ✅ HTTPS encrypts data in transit (on hosted versions)
 
 3. **Firebase Rules**
@@ -269,7 +185,6 @@ The app intelligently chooses the best connection method:
    - ✅ Configure automatic cleanup for expired rooms
 
 4. **Data Lifetime**
-   - LAN: Auto-deleted on expiration or server restart
    - Firebase: Requires manual cleanup configuration
    - Consider Cloud Functions for automatic deletion
 
@@ -313,12 +228,8 @@ LoopFlow/
 │   ├── room.js             # Room management (Firebase)
 │   ├── chat.js             # Chat/message handling
 │   ├── storage.js          # File upload/download (Firebase)
-│   ├── lan.js              # LAN server client
 │   ├── webrtc.js           # WebRTC peer connections
 │   └── utils.js            # Helper functions
-│
-├── 🖥️ LAN Server
-│   └── lan-server.js       # Local network server
 │
 ├── ☁️ Firebase
 │   ├── firebase.js         # Firebase initialization
@@ -329,7 +240,7 @@ LoopFlow/
 │
 ├── 📱 PWA
 │   ├── manifest.json       # App manifest
-│   ├── service-worker.js   # Offline support
+│   ├── service-worker.js   # App shell caching and downloads
 │   └── favicon.svg         # App icon
 │
 └── 🚀 Deployment
@@ -341,16 +252,13 @@ LoopFlow/
 
 | Component | Purpose | Dependencies |
 |-----------|---------|--------------|
-| **app.js** | UI coordination, mode detection | room.js, lan.js, storage.js, webrtc.js |
+| **app.js** | UI coordination | room.js, storage.js, webrtc.js |
 | **room.js** | Firebase room operations | firebase.js, Firestore SDK |
-| **lan.js** | LAN server communication | Native fetch API |
 | **storage.js** | File handling for Firebase | Firebase Storage SDK |
 | **webrtc.js** | Direct peer connections | WebRTC API |
-| **lan-server.js** | Local HTTP server | Node.js http, fs, os modules |
 
 ## Need help?
 
-- **QR link won’t open:** Check both devices are on the same network and the host firewall allows port `3847`. Guest Wi-Fi may block device-to-device connections.
 - **Firebase room won’t open:** Check Anonymous Authentication, authorized domains, and Firestore rules.
 - **Upload fails:** Check Storage setup, rules, and bucket CORS. Firebase may use a Firestore fallback, subject to its rules and quotas.
 
@@ -359,26 +267,16 @@ LoopFlow/
 ## ❓ FAQ
 
 <details>
-<summary><strong>Can I use this without internet?</strong></summary>
-
-Yes! Run the LAN server on your local network. Both devices must be on the same Wi-Fi network.
-
-</details>
-
-<details>
 <summary><strong>What's the maximum file size?</strong></summary>
 
-50 MiB per file. The server accepts up to 75 MB total to accommodate base64 encoding overhead.
+50 MiB per file.
 
 </details>
 
 <details>
 <summary><strong>Are my files stored permanently?</strong></summary>
 
-No. Files are automatically deleted when:
-- The room expires (10 min - 2 hours)
-- The LAN server restarts (LAN mode)
-- Manual cleanup runs (Firebase mode - requires configuration)
+Rooms expire after 10 minutes to 2 hours. Deleting stored data after expiry requires cleanup in Firebase.
 
 </details>
 
@@ -410,35 +308,13 @@ Modern browsers with JavaScript enabled:
 <details>
 <summary><strong>Can I self-host this?</strong></summary>
 
-Absolutely! You can:
-1. Run the LAN server locally (no setup needed)
-2. Deploy to your own Firebase project
-3. Host on any static hosting (Vercel, Netlify, GitHub Pages, etc.)
+Yes. Configure your own Firebase project and deploy the `public/` directory to a static host that supports the route rewrites above.
 
 </details>
 
 ---
 
 ## 🔧 Advanced Troubleshooting
-
-### QR Code Won't Scan / Room Won't Connect (LAN Mode)
-
-**Symptoms:** Mobile device can't reach the room after scanning QR code
-
-**Solutions:**
-1. ✅ Verify both devices are on the **same Wi-Fi network**
-2. ✅ Check firewall settings - allow Node.js through Windows/Mac firewall
-3. ✅ Disable AP Isolation on your router (common on guest networks)
-4. ✅ Try manually entering the IP address: `http://192.168.x.x:3847`
-5. ✅ Ensure port `3847` isn't blocked or in use
-
-**Test connectivity:**
-```bash
-# On the mobile device, open browser and visit:
-http://[server-ip]:3847/api/health
-```
-
----
 
 ### Firebase Room Won't Open
 
@@ -454,11 +330,7 @@ http://[server-ip]:3847/api/health
 
 ### File Upload Fails
 
-**LAN Mode:**
 - ✅ Check file is under 50 MiB
-- ✅ Verify server is running
-
-**Firebase Mode:**
 - ✅ Enable Storage in Firebase Console
 - ✅ Apply CORS: `gcloud storage buckets update gs://YOUR_BUCKET --cors-file=cors.json`
 
@@ -467,9 +339,8 @@ http://[server-ip]:3847/api/health
 ## 🛠️ Technology Stack
 
 - **Frontend:** Vanilla JavaScript (ES6+), HTML5, CSS3
-- **LAN Server:** Node.js (native modules, zero dependencies)
 - **Backend:** Firebase (Firestore, Storage, Authentication)
-- **Real-time:** Server-Sent Events (SSE), WebRTC
+- **Real-time:** Firestore listeners and WebRTC
 - **PWA:** Service Workers, Web App Manifest
 
 ---

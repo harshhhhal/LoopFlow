@@ -12,8 +12,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>About LoopFlow | Temporary File &amp; Text Sharing</title>
-  <meta name="description" content="See how LoopFlow moves text, links, and files between two devices with QR room codes, LAN or internet connections, and visible transfer progress.">
-  <meta name="keywords" content="about LoopFlow, temporary file sharing, text sharing between devices, QR file transfer, LAN file sharing">
+  <meta name="description" content="Learn how to connect two devices, send files and messages, and save your downloads before the room closes.">
+  <meta name="keywords" content="about LoopFlow, temporary file sharing, text sharing between devices, QR file transfer">
   <meta name="author" content="harshhhhal">
   <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1">
   <link rel="canonical" href="https://loopfloww.vercel.app/about">
@@ -22,7 +22,7 @@
   <meta property="og:locale" content="en_US">
   <meta property="og:url" content="https://loopfloww.vercel.app/about">
   <meta property="og:title" content="About LoopFlow | Temporary File &amp; Text Sharing">
-  <meta property="og:description" content="See how LoopFlow moves text, links, and files between two devices with QR room codes, LAN or internet connections, and visible transfer progress.">
+  <meta property="og:description" content="Learn how to connect two devices, send files and messages, and save your downloads before the room closes.">
   <meta property="og:image" content="https://loopfloww.vercel.app/assets/og_image.png">
   <meta property="og:image:type" content="image/png">
   <meta property="og:image:width" content="853">
@@ -30,7 +30,7 @@
   <meta property="og:image:alt" content="LoopFlow — move text, links, and files between devices">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="About LoopFlow | Temporary File &amp; Text Sharing">
-  <meta name="twitter:description" content="See how LoopFlow moves text, links, and files between two devices with QR room codes, LAN or internet connections, and visible transfer progress.">
+  <meta name="twitter:description" content="Learn how to connect two devices, send files and messages, and save your downloads before the room closes.">
   <meta name="twitter:image" content="https://loopfloww.vercel.app/assets/og_image.png">
   <meta name="twitter:image:alt" content="LoopFlow — move text, links, and files between devices">
   <meta name="theme-color" content="#12100e" media="(prefers-color-scheme: dark)">
@@ -42,7 +42,7 @@
   <script>(() => { if (localStorage.getItem('loopflow_theme') === 'dark') document.documentElement.classList.add('dark'); })();</script>
   <link rel="stylesheet" href="css/styles.css">
   <script src="https://unpkg.com/lucide@latest"></script>
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"AboutPage","name":"About LoopFlow","url":"https://loopfloww.vercel.app/about","description":"See how LoopFlow moves text, links, and files between two devices with QR room codes, LAN or internet connections, and visible transfer progress.","isPartOf":{"@type":"WebSite","name":"LoopFlow","url":"https://loopfloww.vercel.app/"}}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"AboutPage","name":"About LoopFlow","url":"https://loopfloww.vercel.app/about","description":"Learn how to connect two devices, send files and messages, and save your downloads before the room closes.","isPartOf":{"@type":"WebSite","name":"LoopFlow","url":"https://loopfloww.vercel.app/"}}</script>
 </head>
 
 <body class="about-page">
@@ -57,57 +57,122 @@
           id="theme-toggle" aria-label="Toggle dark mode"><i data-lucide="sun-moon"></i></button></div>
     </header>
 
-    <main class="about-main">
+    <main>
       <section class="about-hero" aria-labelledby="about-title">
-        <div class="about-hero-copy">
-          <span class="simple-home-label"><i data-lucide="circle-help"></i> About LoopFlow</span>
-          <h1 id="about-title">A tiny bridge<br><em>between your screens.</em></h1>
-          <p>Send a note, link, or file to your other device. Follow the transfer, then let the room expire when it is done.</p>
-          <a class="about-cta" href="index.html"><span>Start a handoff</span><i data-lucide="arrow-up-right"></i></a>
-          <div class="about-facts" aria-label="LoopFlow basics"><span><i data-lucide="user-round-x"></i> No account</span><span><i data-lucide="smartphone"></i> 2 devices</span><span><i data-lucide="hourglass"></i> 10 min to 2 hours</span></div>
+        <div class="about-copy">
+          <span class="about-label">About LoopFlow</span>
+          <h1 id="about-title">Two screens.<br><em>One room.</em></h1>
+          <p>Send a photo from your phone to your laptop, or a link the other way. All you need is a browser on each device.</p>
+          <div class="about-actions">
+            <a class="about-cta" href="index.html">Open LoopFlow <i data-lucide="arrow-up-right"></i></a>
+            <a href="#how">How it works <i data-lucide="arrow-down"></i></a>
+          </div>
         </div>
-        <div class="about-hero-visual" aria-label="A LoopFlow room connecting two devices">
-          <div class="visual-orbit orbit-one"></div><div class="visual-orbit orbit-two"></div>
-          <div class="visual-device visual-laptop"><div class="visual-laptop-screen"><span class="visual-window-dot"></span><span class="visual-window-line"></span><strong>LoopFlow</strong><small>Room ready</small><b>482 716</b></div><span class="visual-laptop-base"></span></div>
-          <div class="visual-connection"><span></span><i data-lucide="arrow-left-right"></i><span></span></div>
-          <div class="visual-device visual-phone"><div class="visual-phone-screen"><span class="visual-phone-notch"></span><i data-lucide="qr-code"></i><small>Scan to join</small><b>482 716</b></div></div>
-          <span class="visual-caption"><i data-lucide="lock-keyhole"></i> private room <b>Â·</b> <i data-lucide="clock-3"></i> temporary</span>
-        </div>
+
+        <svg class="about-scene" viewBox="0 0 580 420" role="img" aria-labelledby="scene-title" xmlns="http://www.w3.org/2000/svg">
+          <title id="scene-title">A laptop and phone sharing a sunset photo in a LoopFlow room</title>
+          <defs>
+            <linearGradient id="sky" x2="0" y2="1">
+              <stop stop-color="#ffb572"/><stop offset="1" stop-color="#ffe5b5"/>
+            </linearGradient>
+            <clipPath id="crop"><rect width="220" height="136" rx="10"/></clipPath>
+            <g id="sunset" clip-path="url(#crop)">
+              <rect width="220" height="136" fill="url(#sky)"/>
+              <circle cx="144" cy="56" r="31" fill="#fff4d4"/>
+              <path fill="#e88149" d="M0 96 45 59 85 84 117 65 160 93 220 61V136H0Z"/>
+              <path fill="#9e4941" d="M0 86 28 73 70 94 94 89 114 97 184 59 220 75V136H0Z"/>
+              <path fill="#342e45" d="M0 90Q48 89 99 112T220 94V136H0Z"/>
+              <path fill="#162439" d="M0 130Q64 126 108 115T220 81V136H0Z"/>
+              <path d="M43 36q5 0 8 4 2-5 8-6m10-8q4 0 6 3 2-4 6-5" fill="none" stroke="#512e29" stroke-width="2" stroke-linecap="round"/>
+            </g>
+          </defs>
+          <circle cx="298" cy="210" r="190" fill="var(--surface-3)"/>
+          <ellipse cx="282" cy="369" rx="259" ry="13" fill="var(--line)" opacity=".6"/>
+          <path class="flight-path" d="M105 130C74 28 263 19 249 74S154 15 334 48" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-dasharray="4 8"/>
+          <g class="paper-plane">
+            <path d="m317 47 84-29-31 68-17-24-14 11-1-18Z" fill="#ffb153" stroke="#222635" stroke-width="3" stroke-linejoin="round"/>
+            <path d="m338 55 63-37-48 44-14 11Z" fill="#fff1ca" stroke="#222635" stroke-width="2.5" stroke-linejoin="round"/>
+          </g>
+          <g stroke="currentColor" stroke-width="3" stroke-linecap="round">
+            <path d="M42 84l-9-10m26 2-3-16M34 101l-15-3M518 123l13-11m-26-1 4-12m15 38 15-2"/>
+          </g>
+          <rect x="48" y="116" width="358" height="241" rx="18" fill="#202737" stroke="#101724" stroke-width="3"/>
+          <rect x="59" y="127" width="336" height="218" rx="9" fill="#fffaf1"/>
+          <circle cx="77" cy="144" r="3.5" fill="#ed8b49"/>
+          <circle cx="89" cy="144" r="3.5" fill="#e3c5a3"/>
+          <circle cx="101" cy="144" r="3.5" fill="#e3c5a3"/>
+          <text x="227" y="149" text-anchor="middle" font-size="13" font-weight="700" fill="#202737">LoopFlow</text>
+          <path d="M59 160H395" stroke="#e9decd"/>
+          <use href="#sunset" x="117" y="175"/>
+          <text x="117" y="331" font-size="13" font-weight="600" fill="#202737">sunset.jpg</text>
+          <path d="M290 326h47" stroke="#228166" stroke-linecap="round" stroke-width="5"/>
+          <path d="M16 350H438Q438 369 414 369H40Q16 369 16 350Z" fill="#687080" stroke="#101724" stroke-width="3"/>
+          <path d="M187 351h80l-6 7h-68Z" fill="#202737"/>
+          <g transform="rotate(7 455 260)">
+            <rect x="383" y="141" width="144" height="246" rx="25" fill="#202737" stroke="#101724" stroke-width="3"/>
+            <rect x="391" y="149" width="128" height="230" rx="18" fill="#fffaf1"/>
+            <rect x="432" y="155" width="46" height="7" rx="4" fill="#202737"/>
+            <text x="455" y="197" text-anchor="middle" font-size="14" font-weight="700" fill="#202737">LoopFlow</text>
+            <use href="#sunset" transform="translate(400 216) scale(.5)"/>
+            <circle cx="455" cy="319" r="16" fill="#22755c"/>
+            <path d="m448 319 5 5 9-10" fill="none" stroke="white" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+            <rect x="433" y="366" width="44" height="4" rx="2" fill="#202737"/>
+          </g>
+        </svg>
       </section>
 
-      <section class="about-entry" aria-labelledby="entry-title">
-        <div class="about-section-heading"><span class="about-kicker">Start here</span><h2 id="entry-title">Who is holding<br><em>the other screen?</em></h2></div>
-        <div class="entry-grid">
-          <article class="entry-card entry-create"><div class="entry-card-top"><span class="entry-label">On the sending device</span><i data-lucide="laptop-minimal-check"></i></div><h3>Create a room</h3><p>Choose 10 minutes, 30 minutes, 1 hour, or 2 hours, then share the code or QR.</p><div class="entry-visual"><b>Create</b><i data-lucide="arrow-right"></i><span><i data-lucide="qr-code"></i> QR + code</span></div></article>
-          <article class="entry-card entry-join"><div class="entry-card-top"><span class="entry-label">On the receiving device</span><i data-lucide="scan-line"></i></div><h3>Join the room</h3><p>Scan the QR with your camera or type the six digits. You are in.</p><div class="entry-visual"><span class="entry-code"><i></i><i></i><i></i><i></i><i></i><i></i></span><b>Join</b><i data-lucide="arrow-up-right"></i></div></article>
-        </div>
+      <section id="how" class="about-guide" aria-labelledby="guide-title">
+        <h2 id="guide-title">How it works</h2>
+        <ol>
+          <li>
+            <i data-lucide="circle-plus"></i>
+            <h3>Create a room</h3>
+            <p>On one device, select <strong>Create a room</strong>. Choose how long you need, from 10 minutes to 2 hours.</p>
+          </li>
+          <li>
+            <i data-lucide="scan-line"></i>
+            <h3>Join from the other device</h3>
+            <p>Scan the QR code on the first screen. You can also select <strong>Join a room</strong> and enter the 6-digit code.</p>
+          </li>
+          <li>
+            <i data-lucide="arrow-left-right"></i>
+            <h3>Send a message or file</h3>
+            <p>Send text, links, files, or folders from either device. They show up on both screens.</p>
+          </li>
+        </ol>
       </section>
 
-      <section class="about-flow" aria-labelledby="flow-title">
-        <div class="about-section-heading"><span class="about-kicker">The whole flow</span><h2 id="flow-title">Three moves.<br><em>One less detour.</em></h2></div>
-        <div class="flow-steps">
-          <article class="flow-step"><div class="flow-step-number">01</div><div class="flow-step-visual step-create"><i data-lucide="plus"></i><span>New room</span><b>482 716</b></div><h3>Create</h3><p>One click opens a temporary room and a six-digit code.</p></article>
-          <article class="flow-step"><div class="flow-step-number">02</div><div class="flow-step-visual step-scan"><i data-lucide="scan-line"></i><span>Point camera</span><b>Connected</b></div><h3>Connect</h3><p>Scan the QR or enter the code on your other device.</p></article>
-          <article class="flow-step"><div class="flow-step-number">03</div><div class="flow-step-visual step-share"><i data-lucide="send"></i><span>Ready to move</span><b>Text Â· links Â· files</b></div><h3>Share</h3><p>Send a message or clipboard text, then add files or a folder with progress you can follow.</p></article>
+      <section class="about-faq" aria-labelledby="faq-title">
+        <h2 id="faq-title">Common questions</h2>
+        <div>
+          <details>
+            <summary>Do I need an account or an app?</summary>
+            <p>No. Just open LoopFlow in your browser.</p>
+          </details>
+          <details>
+            <summary>How big can each file be?</summary>
+            <p>Up to 50 MiB per file. If you upload a folder, the limit applies to each file inside it.</p>
+          </details>
+          <details>
+            <summary>Can I save all the files at once?</summary>
+            <p>Yes. Under <strong>Shared Files</strong>, select <strong>Download all as ZIP</strong>.</p>
+          </details>
+          <details>
+            <summary>Who can join my room?</summary>
+            <p>Each room fits two devices. Anyone with the code can join as the second device, so keep it private. Messages and files are not end-to-end encrypted.</p>
+          </details>
+          <details>
+            <summary>What happens when the room closes?</summary>
+            <p>Both devices lose access. Save anything you need before the timer runs out or the host leaves.</p>
+          </details>
         </div>
       </section>
-
-      <section class="about-toolkit" aria-labelledby="toolkit-title">
-        <div class="about-section-heading"><span class="about-kicker">Inside the room</span><h2 id="toolkit-title">Useful by design,<br><em>quiet by default.</em></h2></div>
-        <div class="toolkit-grid">
-          <article class="toolkit-item toolkit-wide"><div class="toolkit-icon"><i data-lucide="file-up"></i></div><div><h3>Files, folders, and previews</h3><p>Send files up to 50 MB each, or upload a folder with its paths intact. See upload progress and cancel an upload in progress. Images, video, and audio stay easy to recognize.</p></div><div class="file-stack"><span><i data-lucide="image"></i> photo.png</span><span><i data-lucide="folder"></i> project/</span><span><i data-lucide="file-text"></i> notes.txt</span></div></article>
-          <article class="toolkit-item"><div class="toolkit-icon"><i data-lucide="wifi"></i></div><h3>LAN or internet</h3><p>Use the companion server on the same Wi-Fi for a local room, or connect through Firebase for an internet room.</p><div class="signal-bars"><i></i><i></i><i></i><span>LAN / internet</span></div></article>
-          <article class="toolkit-item"><div class="toolkit-icon"><i data-lucide="timer-reset"></i></div><h3>Short-lived rooms</h3><p>Choose 10 minutes, 30 minutes, 1 hour, or 2 hours. A countdown shows how long the room has left.</p><div class="timer-visual"><b>30:00</b><span>room time remaining</span></div></article>
-          <article class="toolkit-item"><div class="toolkit-icon"><i data-lucide="smartphone"></i></div><h3>Made for two devices</h3><p>Join from your other screen with a QR scan or six-digit code. Firebase rooms allow two devices.</p><div class="device-dots"><span><i data-lucide="laptop"></i></span><b></b><span><i data-lucide="smartphone"></i></span></div></article>
-          <article class="toolkit-item"><div class="toolkit-icon"><i data-lucide="download"></i></div><h3>Downloads with progress</h3><p>Track individual downloads as they prepare, and collect shared files or a folder in a ZIP.</p><div class="download-visual"><i data-lucide="archive"></i><span>project.zip</span><b><i data-lucide="arrow-down"></i></b></div></article>
-        </div>
-      </section>
-
-      <section class="about-bottom-line"><div><span class="about-kicker">For the in-between moments</span><h2>From here<br><em>to there.</em></h2></div><div><p>LoopFlow is a small, temporary workspace for the things that do not deserve a whole workflow.</p><p class="about-credit"><span>Made by</span><a href="https://harshhhhal.vercel.app/" target="_blank" rel="noopener noreferrer">harshhhhal<i data-lucide="arrow-up-right"></i></a></p><a class="about-text-link" href="index.html">Open LoopFlow <i data-lucide="arrow-up-right"></i></a></div></section>
     </main>
 
-    <footer class="simple-home-footer"><span>Temporary rooms for quick handoffs.</span><span><a
-          href="https://github.com/harshhhhal/LoopFlow" target="_blank" rel="noopener noreferrer">View on GitHub</a></span></footer>
+    <footer class="simple-home-footer">
+      <span>Made by <a href="https://harshhhhal.vercel.app/" target="_blank" rel="noopener noreferrer">harshhhhal</a></span>
+      <a href="https://github.com/harshhhhal/LoopFlow" target="_blank" rel="noopener noreferrer">View on GitHub</a>
+    </footer>
   </div>
   <script>window.lucide?.createIcons(); document.querySelector('#theme-toggle')?.addEventListener('click', () => { const isDark = document.documentElement.classList.toggle('dark'); localStorage.setItem('loopflow_theme', isDark ? 'dark' : 'light'); });</script>
 </body>
