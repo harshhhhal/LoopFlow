@@ -67,6 +67,7 @@ service cloud.firestore {
     // Messages, file metadata/chunks, and WebRTC signaling all live below a room.
     match /rooms/{roomId}/{document=**} {
       allow read, write: if signedIn() && roomIsActive(roomId);
+      allow read, delete: if isAdmin();
     }
 
     match /{path=**}/messages/{messageId} {

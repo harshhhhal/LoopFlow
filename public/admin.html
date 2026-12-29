@@ -85,6 +85,12 @@
           <span>Rooms created</span><strong data-metric="roomsCreated">—</strong><small>Room records still in Firebase</small>
         </article>
       </div>
+      <div class="admin-insights" id="admin-insights" aria-live="polite">
+        <div><span>Average room duration</span><strong data-insight="avgRoomDuration">—</strong></div>
+        <div><span>Messages per room</span><strong data-insight="messagesPerRoom">—</strong></div>
+        <div><span>Files per room</span><strong data-insight="filesPerRoom">—</strong></div>
+        <div><span>Retained file volume</span><strong data-insight="fileVolume">—</strong></div>
+      </div>
       <p class="admin-error" id="admin-error" role="alert" hidden></p>
 
       <div class="admin-analytics-grid">
@@ -105,8 +111,14 @@
 
       <section class="admin-panel admin-rooms-panel">
         <div class="admin-panel-heading"><div><span class="admin-panel-kicker">ROOM LOGS</span><h3>Room activity</h3></div><span class="admin-live-dot"><i></i> Live data</span></div>
-        <div class="admin-table-wrap"><table><thead><tr><th>Room</th><th>Created</th><th>Expires</th><th>Duration</th><th>Status</th><th>Users</th><th>Owner</th></tr></thead><tbody id="admin-recent-rooms"></tbody></table></div>
+        <div class="admin-table-wrap"><table><thead><tr><th>Room</th><th>Created</th><th>Expires</th><th>Duration</th><th>Status</th><th>Users</th><th>Owner</th><th>Manage</th></tr></thead><tbody id="admin-recent-rooms"></tbody></table></div>
         <p class="admin-empty" id="admin-rooms-empty" hidden>No rooms were created in this period.</p>
+        <button class="admin-load-more" id="admin-load-more" type="button" hidden>Load more rooms</button>
+      </section>
+
+      <section class="admin-panel admin-management-panel">
+        <div class="admin-panel-heading"><div><span class="admin-panel-kicker">DATA MANAGEMENT</span><h3>Selected room</h3></div><span class="admin-management-status" id="admin-management-status">Choose a room from the log</span></div>
+        <div class="admin-selected-room" id="admin-selected-room"><div class="admin-selected-placeholder"><i data-lucide="mouse-pointer-click"></i><span>Select a room to inspect its metadata or manage retained data.</span></div></div>
       </section>
 
       <p class="admin-data-note">Counts use records still present in Firestore and UTC calendar days. Users combine owners of retained rooms with anonymous accounts first seen by the tracker. Deleted activity and past visitors not represented in retained records cannot be counted.</p>
