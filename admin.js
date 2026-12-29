@@ -1,5 +1,5 @@
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.3.0/firebase-app.js';
-import { getAuth, GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signOut } from 'https://www.gstatic.com/firebasejs/11.3.0/firebase-auth.js';
+import { getAuth, GoogleAuthProvider, getRedirectResult, onAuthStateChanged, signInWithPopup, signInWithRedirect, signOut } from 'https://www.gstatic.com/firebasejs/11.3.0/firebase-auth.js';
 import { getFunctions, httpsCallable } from 'https://www.gstatic.com/firebasejs/11.3.0/firebase-functions.js';
 import { firebaseConfig, firebaseReady } from './firebase.js';
 
@@ -77,8 +77,18 @@ signInButton.addEventListener('click', async () => {
   try {
     await signInWithPopup(adminAuth, provider);
   } catch (error) {
+    if (error.code === 'auth/popup-blocked') {
+      statusMessage.textContent = 'Popup blocked. Continuing with Google redirect…';
+      try {
+        await signInWithRedirect(adminAuth, provider);
+        return;
+      } catch (redirectError) {
+        statusMessage.textContent = `Google sign-in failed: ${redirectError.message || 'Redirect sign-in was blocked.'}`;
+      }
+      return;
+    }
     if (error.code !== 'auth/popup-closed-by-user' && error.code !== 'auth/cancelled-popup-request') {
-      statusMessage.textContent = error.message || 'Google sign-in failed.';
+      statusMessage.textContent = `Google sign-in failed: ${error.message || 'Please try again.'}`;
     } else {
       statusMessage.textContent = 'Sign in with an authorized Google account to view usage metrics.';
     }
@@ -99,20 +109,24 @@ if (firebaseReady) {
   const adminApp = initializeApp(firebaseConfig, 'loopflow-admin');
   adminAuth = getAuth(adminApp);
   loadMetrics = httpsCallable(getFunctions(adminApp), 'getAdminMetrics');
-  onAuthStateChanged(adminAuth, async user => {
-    if (!user) {
-      dashboard.hidden = true;
-      signInPanel.hidden = false;
-      signInButton.hidden = false;
-      return;
-    }
-    statusMessage.textContent = 'Checking admin access…';
-    signInButton.hidden = true;
-    document.querySelector('#admin-email').textContent = user.email || '';
-    await refreshMetrics();
-    if (adminAuth.currentUser?.uid !== user.uid) return;
-    signInPanel.hidden = true;
-    dashboard.hidden = false;
+  getRedirectResult(adminAuth).then(() => {
+    onAuthStateChanged(adminAuth, async user => {
+      if (!user) {
+        dashboard.hidden = true;
+        signInPanel.hidden = false;
+        signInButton.hidden = false;
+        return;
+      }
+      statusMessage.textContent = 'Checking admin access…';
+      signInButton.hidden = true;
+      document.querySelector('#admin-email').textContent = user.email || '';
+      await refreshMetrics();
+      if (adminAuth.currentUser?.uid !== user.uid) return;
+      signInPanel.hidden = true;
+      dashboard.hidden = false;
+    });
+  }).catch(error => {
+    statusMessage.textContent = `Google sign-in failed: ${error.message || 'Please try again.'}`;
   });
 } else {
   signInButton.disabled = true;
