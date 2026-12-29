@@ -58,5 +58,13 @@ service cloud.firestore {
     match /rooms/{roomId}/{document=**} {
       allow read, write: if signedIn() && roomIsActive(roomId);
     }
+
+    match /adminDailyMetrics/{document=**} {
+      allow read, write: if false;
+    }
+
+    match /adminMetricReceipts/{document=**} {
+      allow read, write: if false;
+    }
   }
 }

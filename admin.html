@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#fcfbfa">
+  <title>Admin dashboard | LoopFlow</title>
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Prata&display=swap" rel="stylesheet">
+  <script>(() => { if (localStorage.getItem('loopflow_theme') === 'dark') document.documentElement.classList.add('dark'); })();</script>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="admin.css">
+  <script src="https://unpkg.com/lucide@latest"></script>
+</head>
+<body class="admin-page">
+  <main class="admin-shell">
+    <header class="admin-header">
+      <a class="admin-brand" href="/" aria-label="LoopFlow home"><img src="favicon.svg" alt=""><span>LoopFlow</span><small>ADMIN</small></a>
+      <div class="admin-header-actions">
+        <a class="admin-home-link" href="/">Back to LoopFlow</a>
+        <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Toggle dark mode"><i data-lucide="sun-moon"></i></button>
+      </div>
+    </header>
+
+    <section class="admin-intro">
+      <div class="admin-eyebrow"><i data-lucide="chart-no-axes-combined"></i> PRIVATE OVERVIEW</div>
+      <h1>Usage at a glance.</h1>
+      <p>See how LoopFlow is being used across Firebase rooms.</p>
+    </section>
+
+    <section class="admin-signin" id="admin-signin" aria-live="polite">
+      <div class="admin-signin-icon"><i data-lucide="shield-check"></i></div>
+      <h2>Admin access only</h2>
+      <p id="admin-status">Sign in with an authorized Google account to view usage metrics.</p>
+      <button class="admin-google-button" id="google-signin" type="button"><i data-lucide="log-in"></i><span>Continue with Google</span></button>
+    </section>
+
+    <section class="admin-dashboard" id="admin-dashboard" hidden>
+      <div class="admin-dashboard-top">
+        <div>
+          <div class="admin-eyebrow">FIREBASE ACTIVITY</div>
+          <h2>Platform metrics</h2>
+        </div>
+        <div class="admin-session">
+          <span id="admin-email"></span>
+          <button class="admin-signout" id="google-signout" type="button">Sign out</button>
+        </div>
+      </div>
+
+      <div class="admin-periods" role="group" aria-label="Reporting period">
+        <button type="button" data-period="today" aria-pressed="true">Today</button>
+        <button type="button" data-period="week" aria-pressed="false">Last week</button>
+        <button type="button" data-period="month" aria-pressed="false">Last month</button>
+        <button type="button" data-period="year" aria-pressed="false">One year</button>
+        <button type="button" class="admin-refresh" id="admin-refresh" aria-label="Refresh metrics"><i data-lucide="refresh-cw"></i></button>
+      </div>
+      <p class="admin-range" id="admin-range" aria-live="polite"></p>
+
+      <div class="admin-metrics" id="admin-metrics" aria-live="polite">
+        <article class="admin-metric-card">
+          <div class="admin-metric-icon"><i data-lucide="users-round"></i></div>
+          <span>Users</span><strong data-metric="users">—</strong><small>Anonymous accounts created</small>
+        </article>
+        <article class="admin-metric-card">
+          <div class="admin-metric-icon"><i data-lucide="files"></i></div>
+          <span>Files transferred</span><strong data-metric="filesTransferred">—</strong><small>Files added to Firebase rooms</small>
+        </article>
+        <article class="admin-metric-card">
+          <div class="admin-metric-icon"><i data-lucide="messages-square"></i></div>
+          <span>Messages exchanged</span><strong data-metric="messagesExchanged">—</strong><small>Messages added to Firebase rooms</small>
+        </article>
+        <article class="admin-metric-card">
+          <div class="admin-metric-icon"><i data-lucide="door-open"></i></div>
+          <span>Rooms created</span><strong data-metric="roomsCreated">—</strong><small>Firebase rooms opened</small>
+        </article>
+      </div>
+      <p class="admin-error" id="admin-error" role="alert" hidden></p>
+      <p class="admin-data-note">Metrics are collected from deployment onward and use UTC calendar days. Earlier activity can't be recovered because rooms and their contents expire.</p>
+    </section>
+  </main>
+  <script type="module" src="admin.js"></script>
+</body>
+</html>

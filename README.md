@@ -198,6 +198,16 @@ firebase deploy --only hosting
 firebase deploy --only firestore:rules,storage
 ```
 
+### Admin Dashboard
+
+The private dashboard is available at `/admin`. Enable **Google** under Firebase Authentication → Sign-in method, add the deployed domain to Authorized domains, and deploy the Functions and Firestore rules:
+
+```bash
+firebase deploy --only functions,firestore:rules
+```
+
+Only verified Google accounts matching the allowlist in `functions/index.js` can retrieve metrics. The dashboard reports anonymous accounts created, Firebase files transferred, messages exchanged, and rooms created for today, the last 7 days, the last 30 days, or the last 365 days. Counts are recorded from deployment onward; expired room data from before deployment cannot be reconstructed. Reporting periods use UTC calendar days.
+
 **Option B: Vercel**
 ```bash
 # Install Vercel CLI
