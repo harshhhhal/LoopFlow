@@ -1,5 +1,5 @@
 import { lanMode, lanOrigin, localBridgeAvailable, createLocalRoomWithExpiry, joinLocalRoom, deleteLocalRoom, clearLocalRoom, sendLocalMessage, uploadLocalFile, watchLocalRoom } from './lan.js';
-import { MAX_FILE_SIZE, FILE_LIMIT_MESSAGE, getMimeType, isImageFile, dataUrlToBlob, formatBytes, formatMessageText } from './utils.js';
+import { RoomNotice, MAX_FILE_SIZE, FILE_LIMIT_MESSAGE, getMimeType, isImageFile, dataUrlToBlob, formatBytes, formatMessageText } from './utils.js';
 
 
 let cloud;
@@ -14,7 +14,7 @@ async function loadCloud() {
     if (!sdk.firebaseReady) throw new Error();
     cloud = sdk;
   } catch {
-    throw new Error('Cloud rooms are unavailable. Check your connection and reload the page.');
+    throw new RoomNotice('Could not connect. Check your internet connection and reload the page.');
   } finally {
     clearTimeout(timeout);
   }
@@ -25,6 +25,8 @@ const modalContent = document.querySelector('#modal-content');
 const toast = document.querySelector('#toast');
 const landingView = document.querySelector('#landing-view');
 const chatView = document.querySelector('#chat-view');
+const compactRoom = matchMedia('(max-width: 768px), (pointer: coarse) and (max-height: 520px)');
+const touchInput = matchMedia('(pointer: coarse)');
 const isChatPage = document.body.classList.contains('chat-page');
 
 let toastTimer;
@@ -79,12 +81,10 @@ if (location.protocol === 'file:') {
   document.querySelectorAll('a[href="/"]').forEach(link => { link.href = homeUrl(); });
 }
 
-function firebaseErrorMessage(error, fallback) {
-  if (error?.code === 'auth/configuration-not-found') return 'Enable Anonymous Authentication in Firebase Console.';
-  if (error?.code === 'auth/unauthorized-domain') return 'Add this site to Firebase Authorized domains.';
-  if (error?.code === 'permission-denied') return 'Firebase rules denied this room action.';
-  if (error?.code === 'storage/unknown' || error?.code === 'storage/bucket-not-found') return 'Configure Storage CORS for the deployed site, then retry.';
-  return error?.message || fallback;
+function roomErrorMessage(error, fallback) {
+  if (error instanceof RoomNotice) return error.message;
+  if (error?.name === 'TimeoutError' || !navigator.onLine) return 'Check your connection and try again.';
+  return fallback;
 }
 
 async function handleRoomListenerError(error, roomId, fallback) {
@@ -95,7 +95,7 @@ async function handleRoomListenerError(error, roomId, fallback) {
       if (!room || room.status !== 'active' || (room.expiresAt?.toMillis && room.expiresAt.toMillis() <= Date.now())) return;
     } catch {}
   }
-  if (currentRoomCode === roomId) showToast(firebaseErrorMessage(error, fallback));
+  if (currentRoomCode === roomId) showToast(roomErrorMessage(error, fallback));
 }
 
 function showToast(message) {
@@ -274,14 +274,12 @@ function openQRModal() {
   const roomUrl = `${location.origin}/chat?room=${code}${currentConnectionMode === 'lan' ? '&mode=lan' : ''}`;
 
   openModal(`
-    <div class="qr-modal-view" style="text-align:center; padding: 8px 4px;">
-      <div class="eyebrow" style="letter-spacing: 0.1em; margin-bottom: 4px;">SCAN TO CONNECT</div>
-      <h2 class="modal-title" style="margin-bottom: 4px; font-size: 24px;">Room ${escapeHtml(formattedCode)}</h2>
-      <p class="modal-copy" style="margin-bottom: 20px;">Point your phone camera to scan the code</p>
-      <div class="qr-large-card" id="modal-qr-container" style="width: 240px; height: 240px; margin: 0 auto 16px; padding: 12px; background: #ffffff; border-radius: 16px; border: 1px solid var(--line); display: grid; place-items: center; box-shadow: var(--shadow-md);">
-      </div>
-      <button class="button button-outline button-small" id="copy-qr-link-btn" type="button" style="margin-top: 4px;">
-        <i data-lucide="copy"></i> <span>Copy Room Link</span>
+    <div class="qr-modal-view">
+      <h2 class="modal-title">Room ${escapeHtml(formattedCode)}</h2>
+      <p class="modal-copy">Scan this code on your other device.</p>
+      <div class="qr-large-card" id="modal-qr-container"></div>
+      <button class="button button-outline" id="copy-qr-link-btn" type="button">
+        <i data-lucide="copy"></i> <span>Copy room link</span>
       </button>
     </div>
   `);
@@ -289,7 +287,7 @@ function openQRModal() {
   const container = document.querySelector('#modal-qr-container');
   if (!window.QRCode) {
     container.hidden = true;
-    modalContent.querySelector('.modal-copy').textContent = 'QR unavailable. Copy the room link or enter the code.';
+    modalContent.querySelector('.modal-copy').textContent = 'Copy the link or enter the code on your other device.';
   }
   if (container && window.QRCode) {
     new window.QRCode(container, {
@@ -335,11 +333,7 @@ function addQrLogo(container) {
   container.append(logo);
 }
 
-document.addEventListener('click', event => {
-  if (event.target.closest('.qr-panel') || event.target.closest('.scan-label')) {
-    openQRModal();
-  }
-});
+document.querySelector('.open-room-qr')?.addEventListener('click', openQRModal);
 
 function renderMessages(messages) {
   const list = document.querySelector('#room-messages');
@@ -893,6 +887,7 @@ function renderFiles(files) {
   });
   if (countBadge) countBadge.textContent = currentSharedFiles.length;
   if (downloadAllButton && !isDownloadingAllFiles) {
+    downloadAllButton.hidden = !currentSharedFiles.length;
     downloadAllButton.disabled = !currentSharedFiles.length;
     downloadAllButton.querySelector('span').textContent = 'Download all as ZIP';
     downloadAllButton.classList.remove('is-downloading');
@@ -912,9 +907,11 @@ function renderFiles(files) {
       standaloneFiles.push(file);
     }
   });
+  // Keep the end of a filename readable when it wraps on a narrow screen.
+  const fileLabel = name => escapeHtml(name).replace(/[_-]/g, '$&<wbr>');
   const folderCards = [...folderGroups.entries()].map(([folderName, folderFiles]) => {
     const totalSize = folderFiles.reduce((total, file) => total + Number(file.fileSize || 0), 0);
-    return `<button class="shared-file-card shared-folder-card" type="button" data-folder-name="${escapeHtml(folderName)}" data-download-key="sidebar-folder:${escapeHtml(folderName)}" aria-label="Download ${escapeHtml(folderName)} as ZIP"><span class="file-chip folder-chip"><i data-lucide="folder-open"></i></span><div><b>${escapeHtml(folderName)}</b><small>${folderFiles.length} file${folderFiles.length === 1 ? '' : 's'} · ${formatBytes(totalSize)}</small></div><i class="folder-download-icon" data-lucide="download"></i></button>`;
+    return `<button class="shared-file-card shared-folder-card" type="button" data-folder-name="${escapeHtml(folderName)}" data-download-key="sidebar-folder:${escapeHtml(folderName)}" aria-label="Download ${escapeHtml(folderName)} as ZIP"><span class="file-chip folder-chip"><i data-lucide="folder-open"></i></span><div><b title="${escapeHtml(folderName)}">${fileLabel(folderName)}</b><small>${folderFiles.length} file${folderFiles.length === 1 ? '' : 's'} · ${formatBytes(totalSize)}</small></div><i class="folder-download-icon" data-lucide="download"></i></button>`;
   });
   const fileCards = standaloneFiles.map(file => {
     const isImg = isImageFile(file.fileName, file.fileType) && !file.fileURL?.startsWith('chunked:');
@@ -926,9 +923,9 @@ function renderFiles(files) {
         : file.fileType?.startsWith('audio/')
           ? '<span class="file-chip"><i data-lucide="music"></i></span>'
           : `<span class="file-chip">${ext}</span>`;
-    return `<a class="shared-file-card" href="${file.fileURL || '#'}" data-filename="${escapeHtml(file.fileName)}" data-filetype="${escapeHtml(file.fileType || '')}" data-filesize="${Number(file.fileSize || 0)}" data-download-key="sidebar-file:${escapeHtml(file.id || file.fileName)}" target="_blank" rel="noopener" download="${escapeHtml(file.fileName)}">${preview}<div><b>${escapeHtml(file.fileName)}</b><small>${formatBytes(file.fileSize)}</small></div><i data-lucide="download"></i></a>`;
+    return `<a class="shared-file-card" href="${file.fileURL || '#'}" data-filename="${escapeHtml(file.fileName)}" data-filetype="${escapeHtml(file.fileType || '')}" data-filesize="${Number(file.fileSize || 0)}" data-download-key="sidebar-file:${escapeHtml(file.id || file.fileName)}" target="_blank" rel="noopener" download="${escapeHtml(file.fileName)}">${preview}<div><b title="${escapeHtml(file.fileName)}">${fileLabel(file.fileName)}</b><small>${formatBytes(file.fileSize)}</small></div><i data-lucide="download"></i></a>`;
   });
-  list.innerHTML = folderCards.concat(fileCards).join('') || '<div class="files-empty"><small>No files shared yet</small></div>';
+  list.innerHTML = folderCards.concat(fileCards).join('') || '<div class="files-empty">No files shared yet</div>';
   window.lucide?.createIcons();
   restoreDownloadProgress(list);
   list.querySelectorAll('.shared-file-card').forEach(link => {
@@ -1129,6 +1126,7 @@ async function downloadAllSharedFiles() {
     finishDownloadProgress(button, 'Download failed');
   } finally {
     isDownloadingAllFiles = false;
+    button.hidden = !currentSharedFiles.length;
     button.disabled = !currentSharedFiles.length;
     button.classList.remove('is-downloading');
     button.removeAttribute('aria-busy');
@@ -1255,7 +1253,7 @@ async function openCreateRoom(event) {
     } catch (error) {
       if (modal.hidden || !button.isConnected) return;
       console.error('Create room error:', error);
-      showToast(firebaseErrorMessage(error, 'Could not create room'));
+      showToast(roomErrorMessage(error, 'Could not create a room. Please try again.'));
       button.disabled = false;
       button.classList.remove('is-loading');
       button.innerHTML = '<i data-lucide="plus"></i><span>Create room</span>';
@@ -1283,7 +1281,7 @@ function openQrRoomConfirmation({ code, localOrigin }) {
 
 async function connectToRoom(code, button) {
   const idleContent = [...button.childNodes];
-  if (code.length !== 6) { showToast('Scan QR or enter room code to join'); return; }
+  if (code.length !== 6) { showToast('Enter all six digits or scan the QR code.'); return; }
   button.disabled = true;
   button.classList.add('is-loading');
   button.innerHTML = '<span class="button-spinner"></span><span>Connecting...</span>';
@@ -1315,13 +1313,13 @@ async function connectToRoom(code, button) {
     button.disabled = false;
     button.classList.remove('is-loading');
     button.replaceChildren(...idleContent);
-    showToast(firebaseErrorMessage(error, 'Could not join room'));
+    showToast(roomErrorMessage(error, 'Could not join the room. Check the code and try again.'));
   }
 }
 
 function openJoinRoom(prefilledCode) {
   if (typeof prefilledCode !== 'string') prefilledCode = '';
-  openModal(`<form id="join-form"><div class="eyebrow">JOIN A ROOM</div><h2 class="modal-title" id="modal-title">Meet your other device.</h2><p class="modal-copy">Scan the QR or enter the six-digit code shown on the device that created the room.</p><button class="button button-ghost button-small join-scan-trigger" id="scan-room-btn" type="button"><i data-lucide="scan-line"></i><span>Scan QR code</span></button><div class="join-scanner" id="join-scanner" hidden><div class="join-video-frame"><video id="join-qr-video" playsinline muted aria-label="QR code camera preview"></video><span class="join-scan-corner join-scan-corner-top-left"></span><span class="join-scan-corner join-scan-corner-top-right"></span><span class="join-scan-corner join-scan-corner-bottom-left"></span><span class="join-scan-corner join-scan-corner-bottom-right"></span></div><button class="button button-ghost button-small" id="stop-scan-btn" type="button">Stop camera</button></div><p class="join-scanner-status" id="join-scanner-status" role="status"></p><label class="join-code-label" for="join-code">Room code</label><input class="join-input" id="join-code" autocomplete="one-time-code" inputmode="numeric" placeholder="000 000" aria-label="Six digit room code"><div class="modal-actions" style="margin-top:22px"><button class="button button-primary" id="connect-room" type="submit"><span>Connect to room</span> <span>\u2192</span></button></div></form>`);
+  openModal(`<form id="join-form"><h2 class="modal-title" id="modal-title">Join a room</h2><p class="modal-copy">Scan the QR code or enter the six digits shown on your other device.</p><button class="button button-ghost button-small join-scan-trigger" id="scan-room-btn" type="button"><i data-lucide="scan-line"></i><span>Scan QR code</span></button><div class="join-scanner" id="join-scanner" hidden><div class="join-video-frame"><video id="join-qr-video" playsinline muted aria-label="QR code camera preview"></video><span class="join-scan-corner join-scan-corner-top-left"></span><span class="join-scan-corner join-scan-corner-top-right"></span><span class="join-scan-corner join-scan-corner-bottom-left"></span><span class="join-scan-corner join-scan-corner-bottom-right"></span></div><button class="button button-ghost button-small" id="stop-scan-btn" type="button">Stop camera</button></div><p class="join-scanner-status" id="join-scanner-status" role="status"></p><label class="join-code-label" for="join-code">Room code</label><input class="join-input" id="join-code" autocomplete="one-time-code" inputmode="numeric" placeholder="000 000" aria-label="Six digit room code"><div class="modal-actions" style="margin-top:22px"><button class="button button-primary" id="connect-room" type="submit"><span>Connect to room</span> <span>\u2192</span></button></div></form>`);
   const input = document.querySelector('#join-code');
   input.value = prefilledCode;
   input.addEventListener('input', () => { input.value = input.value.replace(/\D/g, '').slice(0, 6); });
@@ -1353,13 +1351,7 @@ function openChat(code, { creator = false, mode = lanMode ? 'lan' : 'firebase' }
   const clearRoomButton = document.querySelector('#clear-room-btn');
   if (clearRoomButton) clearRoomButton.hidden = !isRoomHost;
   if (mode === 'firebase') {
-    cloud.connectDirectRoom(code, isRoomHost, {
-      onStatus: ({ label }) => {
-        const statusText = document.querySelector('#chat-status-text');
-        if (statusText) statusText.textContent = label;
-      },
-      onMessage: handleDirectMessage
-    }).catch(() => {});
+    cloud.connectDirectRoom(code, isRoomHost, { onMessage: handleDirectMessage }).catch(() => {});
   }
   stopLocalRoom?.();
   stopMessages?.();
@@ -1379,17 +1371,20 @@ function openChat(code, { creator = false, mode = lanMode ? 'lan' : 'firebase' }
 
   // Format code display
   const formattedCode = `${code.slice(0, 3)} ${code.slice(3)}`;
-  document.querySelector('#chat-room-code-text').innerHTML = `<span class="room-code-digits">${formattedCode}</span>`;
-  document.querySelector('#chat-sidebar-code').innerHTML = `<span class="room-code-digits">${formattedCode}</span>`;
+  document.querySelector('#chat-room-code-text').textContent = formattedCode;
+  document.querySelector('#chat-sidebar-code').textContent = formattedCode;
 
   // Setup Sidebar QR
   const qrContainer = document.querySelector('#chat-qr-container');
   if (qrContainer && window.QRCode) {
     qrContainer.innerHTML = '';
-    new window.QRCode(qrContainer, { text: `${location.origin}/chat?room=${code}${mode === 'lan' ? '&mode=lan' : ''}`, width: 104, height: 104, colorDark: '#0f172a', colorLight: '#ffffff', correctLevel: window.QRCode.CorrectLevel.H });
-    addQrLogo(qrContainer);
+    new window.QRCode(qrContainer, { text: `${location.origin}/chat?room=${code}${mode === 'lan' ? '&mode=lan' : ''}`, width: 256, height: 256, colorDark: '#0f172a', colorLight: '#ffffff', correctLevel: window.QRCode.CorrectLevel.H });
   } else if (qrContainer) {
-    qrContainer.innerHTML = '<span class="qr-unavailable">QR unavailable</span>';
+    const share = qrContainer.closest('button');
+    share.textContent = 'Share link';
+    share.removeAttribute('aria-label');
+    share.removeAttribute('title');
+    share.classList.add('share-link');
   }
 
   // Setup Initial Loading States
@@ -1426,17 +1421,11 @@ function openChat(code, { creator = false, mode = lanMode ? 'lan' : 'firebase' }
     }
   }, 1000);
 
-  let previousDeviceCount = null;
-  function notifyDeviceCount(count) {
-    if (previousDeviceCount !== null && count > previousDeviceCount) {
-      showToast('Someone joined the room');
-    } else if (previousDeviceCount !== null && count < previousDeviceCount) {
-      showToast('Someone left the room');
-    }
-    previousDeviceCount = count;
+  function updateDeviceCount(count = 1) {
+    document.querySelector('#chat-devices-count').textContent = count + (count === 1 ? ' device connected' : ' devices connected');
+    document.querySelector('#sidebar-device-count').textContent = count + ' connected';
   }
 
-  // Real-time Firestore Listeners
   if (mode === 'lan') {
     const updateLocalRoom = room => {
       if (currentRoomCode !== code) return;
@@ -1447,15 +1436,7 @@ function openChat(code, { creator = false, mode = lanMode ? 'lan' : 'firebase' }
       setRoomExpiry(room.expiresAt);
       renderMessages(room.messages || []);
       renderFiles(room.files || []);
-      const count = room.activeUsers || 1;
-      notifyDeviceCount(count);
-      const devicesCount = document.querySelector('#chat-devices-count');
-      if (devicesCount) devicesCount.textContent = `${count} device${count > 1 ? 's' : ''} connected`;
-      const sidebarDeviceCount = document.querySelector('#sidebar-device-count');
-      if (sidebarDeviceCount) sidebarDeviceCount.textContent = `${count} connected`;
-      const isHotspot = location.hostname.startsWith('192.168.137.');
-      const localStatusText = document.querySelector('#chat-status-text');
-      if (localStatusText) localStatusText.textContent = count > 1 ? (isHotspot ? 'Connected via PC Hotspot' : 'Connected via Local Network') : 'Waiting for local device';
+      updateDeviceCount(room.activeUsers);
     };
     joinLocalRoom(code, !isRoomHost).then(room => {
       updateLocalRoom(room);
@@ -1467,7 +1448,7 @@ function openChat(code, { creator = false, mode = lanMode ? 'lan' : 'firebase' }
         if (!isRoomHost) showToast('Host cleared the room');
       });
     }).catch(error => {
-      if (currentRoomCode === code) showRoomError(error.message || 'Could not reach the local room.');
+      if (currentRoomCode === code) showRoomError(roomErrorMessage(error, 'Could not reach this room. Check your Wi-Fi and try again.'));
     });
   } else if (cloud.firebaseReady && cloud.db) {
     cloud.ensureAnonymousUser().then(user => {
@@ -1476,15 +1457,13 @@ function openChat(code, { creator = false, mode = lanMode ? 'lan' : 'firebase' }
       window.loopFlowUserId = user.uid;
       stopMessages = cloud.onSnapshot(cloud.query(cloud.collection(cloud.db, 'rooms', code, 'messages'), cloud.orderBy('createdAt')), snapshot => {
         renderMessages(snapshot.docs.map(item => ({ id: item.id, ...item.data({ serverTimestamps: 'estimate' }) })));
-      }, error => { void handleRoomListenerError(error, code, 'Messages error'); });
+      }, error => { void handleRoomListenerError(error, code, 'Messages stopped updating. Reload to reconnect.'); });
 
       stopFiles = cloud.onSnapshot(cloud.query(cloud.collection(cloud.db, 'rooms', code, 'files'), cloud.orderBy('uploadedAt', 'desc')), snapshot => {
         renderFiles(snapshot.docs.map(item => ({ id: item.id, ...item.data() })));
-      }, error => { void handleRoomListenerError(error, code, 'Files error'); });
+      }, error => { void handleRoomListenerError(error, code, 'Files stopped updating. Reload to reconnect.'); });
 
       stopRoomPresence = cloud.watchRoom(code, room => {
-        const countEl = document.querySelector('#chat-devices-count');
-        const statusText = document.querySelector('#chat-status-text');
         if (!room) {
           if (currentRoomCode === code) {
             showRoomDeletedNotice();
@@ -1498,25 +1477,18 @@ function openChat(code, { creator = false, mode = lanMode ? 'lan' : 'firebase' }
         if (room.ownerId) isRoomHost = room.ownerId === user.uid;
         const clearRoomButton = document.querySelector('#clear-room-btn');
         if (clearRoomButton) clearRoomButton.hidden = !isRoomHost;
-        if (room) {
-          setRoomExpiry(room.expiresAt);
-          const count = room.activeUsers || 1;
-          notifyDeviceCount(count);
-          if (countEl) countEl.textContent = `${count} device${count > 1 ? 's' : ''} connected`;
-          const sideCount = document.querySelector('#sidebar-device-count');
-          if (sideCount) sideCount.textContent = `${count} connected`;
-          if (statusText) statusText.textContent = count > 1 ? 'Connected via Internet' : 'Waiting for device';
-        }
+        setRoomExpiry(room.expiresAt);
+        updateDeviceCount(room.activeUsers);
       }, error => {
-        if (currentRoomCode === code) showRoomError(firebaseErrorMessage(error, 'Could not load room details.'));
+        if (currentRoomCode === code) showRoomError(roomErrorMessage(error, 'Could not load room details.'));
       });
-    }).catch(error => showRoomError(firebaseErrorMessage(error, 'Could not connect.')));
+    }).catch(error => showRoomError(roomErrorMessage(error, 'Could not connect.')));
   } else {
     renderMessages([]);
     renderFiles([]);
   }
 
-  if (!compactRoom.matches) composerMessageInput.focus();
+  if (!compactRoom.matches && !touchInput.matches) composerMessageInput.focus();
   window.lucide?.createIcons();
 }
 
@@ -1653,7 +1625,13 @@ document.querySelectorAll('#leave-room-btn, #chat-header-leave-btn').forEach(btn
 
 document.querySelector('#download-all-files-btn')?.addEventListener('click', downloadAllSharedFiles);
 
-document.querySelector('#send-clipboard-btn')?.addEventListener('click', async () => {
+const pasteButton = document.querySelector('#send-clipboard-btn');
+pasteButton?.addEventListener('click', async () => {
+  if (!uploadPickerMenu.hidden) {
+    uploadPickerMenu.hidden = true;
+    uploadMenuToggle.setAttribute('aria-expanded', 'false');
+    uploadMenuToggle.focus({ preventScroll: true });
+  }
   try {
     const text = await navigator.clipboard.readText();
     if (!text.trim()) return showToast('Clipboard is empty');
@@ -1661,9 +1639,10 @@ document.querySelector('#send-clipboard-btn')?.addEventListener('click', async (
     if (!input) return;
     input.setRangeText(text, input.selectionStart, input.selectionEnd, 'end');
     input.dispatchEvent(new Event('input'));
-    input.focus();
-    showToast('Clipboard text added');
-  } catch { showToast('Clipboard permission was not available'); }
+    input.focus({ preventScroll: true });
+  } catch {
+    showToast(touchInput.matches ? 'Touch and hold the message box to paste.' : 'Paste directly into the message box.');
+  }
 });
 
 async function clearRoomContent() {
@@ -1700,32 +1679,85 @@ document.querySelector('#clear-room-btn')?.addEventListener('click', async () =>
   if (confirmed) await clearRoomContent();
 });
 
-// Multiline Textarea Ergonomics (Enter to send, Shift+Enter for newline)
 const composerMessageInput = document.querySelector('#room-message');
 if (composerMessageInput) {
-  const roomViewport = window.visualViewport;
-  const syncRoomViewport = () => {
-    if (!document.body.classList.contains('simple-room-page') || !roomViewport || !compactRoom.matches) return;
-    document.documentElement.style.setProperty('--chat-visual-height', `${roomViewport.height}px`);
-    document.documentElement.style.setProperty('--chat-visual-top', `${roomViewport.offsetTop}px`);
-    document.body.classList.toggle('keyboard-open', document.activeElement === composerMessageInput && roomViewport.height < window.innerHeight - 100);
-  };
-  roomViewport?.addEventListener('resize', syncRoomViewport);
-  roomViewport?.addEventListener('scroll', syncRoomViewport);
-  composerMessageInput.addEventListener('focus', () => requestAnimationFrame(syncRoomViewport));
-  composerMessageInput.addEventListener('blur', () => {
-    document.body.classList.remove('keyboard-open');
-    window.setTimeout(syncRoomViewport, 150);
+  const viewport = window.visualViewport;
+  const messages = document.querySelector('#room-messages');
+  // Keep the last message visible as a draft grows or the keyboard opens.
+  // Preserve the reading position if the user has scrolled up.
+  let followLatest = true;
+  let listWidth = messages.clientWidth;
+  let listHeight = messages.clientHeight;
+  messages.addEventListener('scroll', () => {
+    // Rewrapping on rotation can trigger a scroll before ResizeObserver runs.
+    if (messages.clientWidth !== listWidth || messages.clientHeight !== listHeight) return;
+    followLatest = messages.scrollHeight - messages.scrollTop - listHeight < 32;
   });
+  new ResizeObserver(() => {
+    listWidth = messages.clientWidth;
+    listHeight = messages.clientHeight;
+    if (listHeight && followLatest) messages.scrollTop = messages.scrollHeight;
+  }).observe(messages);
+
+  function fitDraft() {
+    if (!composerMessageInput.clientWidth) return;
+    const previousScroll = composerMessageInput.scrollTop;
+    composerMessageInput.style.height = 'auto';
+    composerMessageInput.style.height = composerMessageInput.scrollHeight + 'px';
+    // Measuring at one row temporarily expands the conversation and can move
+    // its scroll position even if the draft ends up the same height.
+    if (followLatest) messages.scrollTop = messages.scrollHeight;
+    composerMessageInput.scrollTop = composerMessageInput.selectionEnd === composerMessageInput.value.length
+      ? composerMessageInput.scrollHeight : previousScroll;
+  }
+
+  function syncRoomViewport() {
+    // Browser controls also shrink the visible area, even with the keyboard closed.
+    // Keep the layout stable while the user pinch-zooms.
+    if (viewport && Math.abs(viewport.scale - 1) > 0.01) return;
+    const height = Math.floor(Math.min(window.innerHeight, viewport?.height ?? window.innerHeight));
+    if (!height) return;
+    document.body.style.setProperty('--chat-visual-height', height + 'px');
+    document.body.style.setProperty('--chat-visual-top', (viewport?.offsetTop ?? 0) + 'px');
+
+    // Only collapse extra controls when typing takes up a large part of the screen.
+    const typing = document.activeElement === composerMessageInput || document.body.classList.contains('keyboard-open');
+    const keyboard = typing && window.innerHeight - height > 80;
+    document.body.classList.toggle('keyboard-open', keyboard);
+    document.body.classList.toggle('short-keyboard', keyboard && height < 320);
+    if (keyboard) {
+      const lines = Math.max(1, Math.min(4, Math.floor(height / 125)));
+      document.body.style.setProperty('--draft-max-height', (lines * 24) + 'px');
+    } else {
+      document.body.style.removeProperty('--draft-max-height');
+    }
+  }
+  viewport?.addEventListener('resize', syncRoomViewport);
+  viewport?.addEventListener('scroll', syncRoomViewport);
+  window.addEventListener('resize', syncRoomViewport);
+  window.addEventListener('pageshow', syncRoomViewport);
+  composerMessageInput.addEventListener('focus', syncRoomViewport);
+  composerMessageInput.addEventListener('blur', syncRoomViewport);
+  syncRoomViewport();
+  let draftWidth = 0;
+  new ResizeObserver(([entry]) => {
+    if (entry.contentRect.width !== draftWidth) {
+      draftWidth = entry.contentRect.width;
+      fitDraft();
+    } else if (composerMessageInput.selectionEnd === composerMessageInput.value.length) {
+      composerMessageInput.scrollTop = composerMessageInput.scrollHeight;
+    }
+  }).observe(composerMessageInput.parentElement);
+
+  composerMessageInput.addEventListener('input', fitDraft);
   composerMessageInput.addEventListener('keydown', event => {
-    if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+    if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && !touchInput.matches) {
       event.preventDefault();
-      document.querySelector('#room-composer')?.requestSubmit();
+      composerMessageInput.form.requestSubmit();
     }
   });
-  composerMessageInput.addEventListener('input', () => {
-    composerMessageInput.style.height = 'auto';
-    composerMessageInput.style.height = `${Math.min(composerMessageInput.scrollHeight, 120)}px`;
+  document.querySelector('#send-msg-btn').addEventListener('mousedown', event => {
+    if (document.activeElement === composerMessageInput) event.preventDefault();
   });
 }
 
@@ -1776,13 +1808,13 @@ async function sendMessage(content, retryId) {
     const id = retryId || makeClientId();
     failedMessages.set(id, { id, type: 'failed', content, createdAt: clientCreatedAt });
     renderMessages(latestRoomMessages);
-    showToast(firebaseErrorMessage(error, 'Message could not be sent'));
+    showToast(roomErrorMessage(error, 'Message could not be sent'));
   } finally {
     if (sendBtn) {
       sendBtn.disabled = false;
       sendBtn.classList.remove('is-loading');
     }
-    if (modal.hidden && !compactRoom.matches) composerMessageInput.focus({ preventScroll: true });
+    if (modal.hidden && !compactRoom.matches && !touchInput.matches) composerMessageInput.focus({ preventScroll: true });
     requestAnimationFrame(() => {
       const messagesList = document.querySelector('#room-messages');
       if (messagesList) messagesList.scrollTop = messagesList.scrollHeight;
@@ -1793,6 +1825,15 @@ async function sendMessage(content, retryId) {
 // File Upload Handler
 const uploadMenuToggle = document.querySelector('#upload-menu-toggle');
 const uploadPickerMenu = document.querySelector('#upload-picker-menu');
+function positionPasteButton() {
+  if (!pasteButton) return;
+  if (compactRoom.matches) uploadPickerMenu.append(pasteButton);
+  else uploadMenuToggle.parentElement.after(pasteButton);
+  pasteButton.classList.toggle('composer-icon-button', !compactRoom.matches);
+}
+positionPasteButton();
+compactRoom.addEventListener('change', positionPasteButton);
+
 uploadMenuToggle?.addEventListener('click', event => {
   event.stopPropagation();
   const isOpen = !uploadPickerMenu.hidden;
@@ -1937,7 +1978,7 @@ async function markActiveUploadCancelled() {
   } catch (error) {
     pendingCancellations.delete(cancelledMessage.cancelId);
     renderMessages(latestRoomMessages);
-    showToast(firebaseErrorMessage(error, 'Canceled upload could not be saved'));
+    showToast(roomErrorMessage(error, 'Canceled upload could not be saved'));
   }
 
 }
@@ -2083,7 +2124,7 @@ async function uploadFiles(files) {
     }
   } catch (error) {
     if (error?.name !== 'AbortError' && !signal.aborted && !uploadCancelled) {
-      showToast(firebaseErrorMessage(error, 'File upload failed'));
+      showToast(roomErrorMessage(error, 'File upload failed'));
     }
   } finally {
     if (sessionId === uploadSessionId) {
@@ -2202,7 +2243,6 @@ async function collectDroppedFiles(items) {
 }
 
 const roomTabs = [...document.querySelectorAll('.chat-mobile-tabs .tab-btn')];
-const compactRoom = matchMedia('(max-width: 768px)');
 
 function selectRoomTab(name) {
   for (const tab of roomTabs) {
@@ -2305,7 +2345,7 @@ async function startRoom() {
       openChat(code, { creator });
     }
   } catch (error) {
-    showRoomError(firebaseErrorMessage(error, 'Could not join room.'));
+    showRoomError(roomErrorMessage(error, 'Could not join the room. Check the code and try again.'));
   }
 }
 void startRoom();

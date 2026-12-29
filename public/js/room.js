@@ -1,3 +1,4 @@
+import { RoomNotice } from './utils.js';
 import { firebaseReady, db, ensureAnonymousUser } from './firebase.js';
 import { doc, getDoc, getDocs, collection, onSnapshot, setDoc, updateDoc, deleteDoc, serverTimestamp, Timestamp, runTransaction } from 'https://www.gstatic.com/firebasejs/11.3.0/firebase-firestore.js';
 
@@ -56,17 +57,17 @@ export async function joinRoom(roomId, { preview = false } = {}) {
     await runTransaction(db, async transaction => {
       const roomSnapshot = await transaction.get(roomRef);
       if (!roomSnapshot.exists()) {
-        throw new Error('Room not found. Please check the 6-digit code.');
+        throw new RoomNotice('Room not found. Check the six-digit code.');
       }
       const room = roomSnapshot.data();
       if (room.status !== 'active' || (room.expiresAt?.toMillis && room.expiresAt.toMillis() <= Date.now())) {
-        throw new Error('This room has expired or been closed.');
+        throw new RoomNotice('This room has expired or been closed.');
       }
 
       const currentDevices = Array.isArray(room.devices) ? room.devices : [];
       const isAlreadyMember = currentDevices.includes(deviceId) || room.ownerDeviceId === deviceId;
       if (!isAlreadyMember && currentDevices.length >= 2) {
-        throw new Error('Room is full. A maximum of 2 devices are allowed at a time.');
+        throw new RoomNotice('This room is full. Only two devices can join.');
       }
 
       const updatedDevices = isAlreadyMember ? currentDevices : [...currentDevices, deviceId];
@@ -79,9 +80,7 @@ export async function joinRoom(roomId, { preview = false } = {}) {
 
     return { roomId, db, mode: 'firebase', room: joinedRoom };
   } catch (err) {
-    if (err.message?.includes('expired') || err.message?.includes('closed') || err.message?.includes('full') || err.message?.includes('not found')) {
-      throw err;
-    }
+    if (err instanceof RoomNotice) throw err;
     console.warn('Firebase joinRoom failed:', err);
     throw err;
   }

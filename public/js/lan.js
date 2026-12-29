@@ -1,4 +1,4 @@
-import { getMimeType } from './utils.js';
+import { FILE_LIMIT_MESSAGE, getMimeType, RoomNotice } from './utils.js';
 
 const DEFAULT_LAN_PORT = 3847;
 const roomParams = new URLSearchParams(location.search);
@@ -18,6 +18,9 @@ async function request(path, options = {}) {
     headers: { 'Content-Type': 'application/json', ...(options.headers || {}) }
   });
   if (!response.ok) {
+    if (response.status === 404) throw new RoomNotice('This room has closed or expired.');
+    if (response.status === 413) throw new RoomNotice(path.endsWith('/messages')
+      ? 'Shorten the message to 10,000 characters or fewer.' : FILE_LIMIT_MESSAGE);
     const body = await response.json().catch(() => ({}));
     throw new Error(body.error || 'Local connection failed.');
   }

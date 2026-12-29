@@ -48,8 +48,8 @@ const icons = `window.lucide = {createIcons() {
 const file = {fileName:'sample.pdf',fileSize:3,fileURL:'data:application/pdf;base64,QUJD',fileType:'application/pdf'};
 const files = Array.from({length:14}, (_,i)=>({...file,fileName:'sample-'+i+'.pdf',filePath:i?'':'folder/file.pdf'}));
 
-async function run(browser) {
-  const page = await browser.newPage({serviceWorkers:'block'});
+async function fixturePage(browser, options = {}) {
+  const page = await browser.newPage({serviceWorkers:'block', ...options});
   page.setDefaultTimeout(4000);
   const errors = [];
   let offline = false;
@@ -65,6 +65,145 @@ async function run(browser) {
     if (!local.startsWith(root+path.sep) || !fs.existsSync(local)) return route.abort();
     return route.fulfill({path:local});
   });
+  return {page, errors, disconnect:()=>{offline=true;}};
+}
+
+async function testPhone(browser) {
+  const {page, errors} = await fixturePage(browser, {isMobile:true, hasTouch:true});
+  const sizes = [[320,568],[360,640],[390,844],[430,932],[568,320],[667,375],[844,390]];
+  await page.goto(origin);
+  await page.waitForSelector('.page-loader.is-done', {state:'attached'});
+  for (const [width,height] of sizes) {
+    await page.setViewportSize({width,height});
+    const actions = await page.locator('.simple-home-actions button').evaluateAll(buttons =>
+      buttons.map(button=>button.getBoundingClientRect().toJSON()));
+    for (const action of actions) {
+      assert(action.left>=0 && action.right<=width && action.height>=44 && action.bottom<=height,
+        'Home action outside '+width+'x'+height+' '+JSON.stringify(action));
+    }
+    if (width<height) assert(actions[1].top>actions[0].bottom);
+    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  }
+  await page.setViewportSize({width:390,height:844});
+  await page.goto(origin+'/chat?room=123456&creator=1');
+  await page.waitForSelector('.room-empty');
+  await page.evaluate(()=>{
+    window.presence({status:'active',activeUsers:2,expiresAt:Date.now()+600000});
+    window.messages(Array.from({length:30},(_,i)=>({content:'Message '+i})));
+  });
+  assert.equal(await page.innerText('#chat-devices-count'),'2 devices connected');
+  assert.equal(await page.locator('#chat-status-text').count(),0);
+  await page.tap('#room-message');
+  await page.keyboard.type('First line');
+  await page.keyboard.press('Enter');
+  assert.equal(await page.inputValue('#room-message'),'First line\n');
+  const draft = 'An unbroken link '+ 'a'.repeat(180) + '\nLast line';
+  await page.fill('#room-message',draft);
+  for (const [width,height] of sizes) {
+    await page.setViewportSize({width,height});
+    const available = width>height ? 175 : Math.round(height*.48);
+    // Simulate an on-screen keyboard that pans and shrinks only the visual viewport.
+    await page.evaluate(h=>{
+      Object.defineProperties(visualViewport,{
+        height:{configurable:true,value:h}, offsetTop:{configurable:true,value:16}
+      });
+      visualViewport.dispatchEvent(new Event('resize'));
+    },available);
+    await page.waitForTimeout(100);
+    const metrics = await page.evaluate(()=>{
+      const field = document.querySelector('#room-message');
+      const list = document.querySelector('#room-messages');
+      const send = document.querySelector('#send-msg-btn').getBoundingClientRect();
+      return {
+        width:field.clientWidth, rows:field.clientHeight/24, overflow:field.scrollWidth-field.clientWidth,
+        bottom:document.querySelector('#room-composer').getBoundingClientRect().bottom,
+        sendRight:send.right, sendTop:send.top, listHeight:list.clientHeight,
+        gap:list.scrollHeight-list.clientHeight-list.scrollTop,
+        tail:field.scrollHeight-field.clientHeight-field.scrollTop
+      };
+    });
+    const hint = width+'x'+height+' '+JSON.stringify(metrics);
+    assert(metrics.width>=166 && metrics.overflow<=1 && Number.isInteger(metrics.rows),hint);
+    assert(metrics.bottom<=available+16 && metrics.sendRight<=width && metrics.sendTop>=16,hint);
+    assert(metrics.listHeight>50 && metrics.tail<=1 && metrics.gap<=1,hint);
+    assert.equal(await page.inputValue('#room-message'),draft);
+    await page.evaluate(()=>{
+      delete visualViewport.height;
+      delete visualViewport.offsetTop;
+      visualViewport.dispatchEvent(new Event('resize'));
+    });
+  }
+  await page.setViewportSize({width:390,height:844});
+  await page.tap('#send-msg-btn');
+  await page.waitForFunction(()=>document.querySelectorAll('.message-bubble').length===1);
+  assert.equal(await page.inputValue('#room-message'),'');
+  assert.equal(await page.locator('#room-message').evaluate(el=>el.clientHeight),24);
+  assert.deepEqual(errors,[]);
+  await page.close();
+  console.log('Phone landing actions, device count, keyboard, draft rotation and tap to send passed');
+}
+
+async function testBrowserToolbar(browser) {
+  const {page,errors} = await fixturePage(browser,{isMobile:true,hasTouch:true,viewport:{width:412,height:781}});
+  // Stand in for the QR library's generated element so the test stays offline.
+  await page.addInitScript(()=>{
+    window.QRCode = class {
+      static CorrectLevel = {H:1};
+      constructor(host,options) {
+        const canvas = document.createElement('canvas');
+        canvas.width = options.width;
+        canvas.height = options.height;
+        host.append(canvas);
+      }
+    };
+    Object.defineProperty(navigator,'clipboard',{value:{writeText:async text=>{window.copied=text;}}});
+  });
+  await page.goto(origin+'/chat?room=123456');
+  await page.waitForSelector('.room-empty');
+  const names = ['Screenshot_20261229_230729_Brave.png','Screenshot_20261229_230812_Chrome.png','CN_Top_25_Questions.pdf'];
+  const rows = names.map(fileName=>({...file,fileName}));
+  for (const [width,height,bar] of [[412,781,56],[411,781,48],[320,568,48],[412,781,0]]) {
+    await page.setViewportSize({width,height});
+    const bottom=height-bar;
+    await page.evaluate(visibleHeight=>{
+      Object.defineProperty(visualViewport,'height',{configurable:true,value:visibleHeight});
+      visualViewport.dispatchEvent(new Event('resize'));
+    },bottom);
+    for (const selector of ['#room-composer','#send-msg-btn','#room-message']) {
+      const box = await page.locator(selector).boundingBox();
+      assert(box.y+box.height<=bottom,selector+' obscured by '+bar+'px toolbar');
+    }
+    assert(await page.isVisible('.simple-chat-heading'));
+    await page.tap('#info-tab');
+    await page.evaluate(data=>window.files(data),rows);
+    const info = page.locator('#chat-secondary-column');
+    assert(await info.evaluate(el=>el.scrollWidth<=el.clientWidth && el.getBoundingClientRect().bottom<=visualViewport.height));
+    assert.deepEqual(await page.locator('#room-files b').allTextContents(),names);
+    const copy = await page.locator('#copy-sidebar-code').boundingBox();
+    const qr = await page.locator('#chat-qr-container').boundingBox();
+    assert(copy.x+copy.width<=qr.x && qr.width>=88 && Math.abs(qr.height-qr.width)<1);
+    if (width>=410) assert(await info.evaluate(el=>el.scrollHeight<=el.clientHeight));
+    await page.tap('#copy-sidebar-code');
+    assert.equal(await page.evaluate(()=>window.copied),'123456');
+    await page.tap('.open-room-qr');
+    await page.waitForSelector('#modal-qr-container canvas');
+    assert(await page.locator('.room-modal').evaluate(el=>el.getBoundingClientRect().bottom<=visualViewport.height));
+    await page.tap('#modal-close');
+    await page.evaluate(data=>window.files(data),[...rows,...files,{...file,fileName:'x'.repeat(220)+'.pdf'}]);
+    await info.evaluate(el=>{el.scrollTop=el.scrollHeight;});
+    const last = await page.locator('#room-files > :last-child').boundingBox();
+    assert(last.y+last.height<=bottom && last.x+last.width<=width);
+    await info.evaluate(el=>{el.scrollTop=0;window.files([]);});
+    assert(await page.isHidden('#download-all-files-btn'));
+    await page.tap('#chat-tab');
+  }
+  assert.deepEqual(errors,[]);
+  await page.close();
+  console.log('Browser toolbar, compact room sharing, QR dialog, empty and long file lists passed');
+}
+
+async function run(browser) {
+  const {page, errors, disconnect} = await fixturePage(browser);
   const wait = (ms=350) => page.waitForTimeout(ms);
   const go = async (p='/') => { await page.goto(origin+p); await wait(400); };
   const size = async (width,height) => { await page.setViewportSize({width,height}); await wait(60); };
@@ -171,19 +310,22 @@ async function run(browser) {
   await key('Escape');
   assert(!await visible('#upload-picker-menu'));
   await key('Tab');
-  assert.equal(await focus(),'send-clipboard-btn');
+  assert.equal(await focus(),'room-message');
   await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{value:undefined,configurable:true}));
   await click('#chat-room-badge');
   assert.match(await page.innerText('#toast'),/unavailable/);
   await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{value:{readText:async()=>'B',writeText:async()=>window.copied=true}}));
   await page.fill('#room-message','AC');
   await page.locator('#room-message').evaluate(n=>n.setSelectionRange(1,1));
+  await click('#upload-menu-toggle');
   await click('#send-clipboard-btn');
+  assert(!await visible('#upload-picker-menu'));
   assert.equal(await page.inputValue('#room-message'),'ABC');
   await page.evaluate(()=>window.failSend=true);
   await click('#send-msg-btn');
   await page.fill('#room-message','new draft');
   await page.waitForSelector('.retry-send');
+  assert.equal(await page.innerText('#toast'),'Message could not be sent');
   assert.equal(await page.inputValue('#room-message'),'new draft');
   await page.evaluate(()=>window.failSend=false);
   await click('.retry-send');
@@ -230,14 +372,14 @@ async function run(browser) {
   assert.equal(page.url(),origin+'/');
   await go('/chat?room=123456&mode=lan');
   assert(await visible('#retry-room'));
-  offline=true;
+  disconnect();
   await go();
   await click('#theme-toggle');
   assert.equal(await page.getAttribute('#theme-toggle','aria-pressed'),'true');
   await click('[data-action=create]');
   await click('#create-room-confirm');
   await wait();
-  assert.match(await page.innerText('#toast'),/Cloud rooms are unavailable/);
+  assert.match(await page.innerText('#toast'),/Check your internet connection/);
   await go('/about');
   assert.equal(await page.getAttribute('#theme-toggle','aria-pressed'),'true');
   await click('summary');
@@ -335,6 +477,12 @@ async function testLan(browser) {
 }
 
 (async()=>{
-  const browser=await chromium.launch({channel:'chrome',headless:true});
-  try { await run(browser); await testLan(browser); } finally { await browser.close(); }
+  const executablePath = process.env.LOOPFLOW_TEST_BROWSER;
+  const browser=await chromium.launch(executablePath ? {executablePath,headless:true} : {channel:'chrome',headless:true});
+  try {
+    await testBrowserToolbar(browser);
+    await testPhone(browser);
+    await run(browser);
+    await testLan(browser);
+  } finally { await browser.close(); }
 })().catch(error=>{ console.error(error); process.exitCode=1; });

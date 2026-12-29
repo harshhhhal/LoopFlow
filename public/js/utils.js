@@ -1,6 +1,9 @@
 export const MAX_FILE_SIZE = 50 * 1024 * 1024;
 export const FILE_LIMIT_MESSAGE = 'Each file can be up to 50 MiB.';
 
+// Only messages written for room participants should appear in the interface.
+export class RoomNotice extends Error {}
+
 export function formatBytes(bytes) {
   if (!bytes) return '0 B';
   const units = ['B', 'KiB', 'MiB', 'GiB'];

@@ -36,7 +36,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Prata&display=swap"
     rel="stylesheet">
   <script>(() => { if (localStorage.getItem('loopflow_theme') === 'dark') document.documentElement.classList.add('dark'); })();</script>
-  <link rel="stylesheet" href="css/styles.css?v=5">
+  <link rel="stylesheet" href="css/styles.css?v=6">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
   <script src="https://unpkg.com/lucide@latest"></script>
 </head>
@@ -65,7 +65,7 @@
       <section class="chat-primary-column tab-content active" data-tab-content="chat" id="chat-primary-column">
         <div class="simple-chat-heading">
           <b>Room chat</b>
-          <div class="room-presence" role="status"><span id="chat-devices-count"></span><span id="chat-status-text">Connecting…</span></div>
+          <span id="chat-devices-count" role="status"></span>
         </div>
         <div class="room-messages" id="room-messages" aria-live="polite">
           <div class="message-skeletons"><span></span><span></span><span></span></div>
@@ -78,34 +78,40 @@
               up to 50 MiB each</small>
           </div>
         </div>
-        <form class="room-composer" id="room-composer"><div class="upload-picker"><button class="composer-icon-button" id="upload-menu-toggle" type="button" aria-label="Add files or folder" title="Add files or folder" aria-expanded="false"><i data-lucide="link-2"></i></button><div class="upload-picker-menu" id="upload-picker-menu" hidden><button type="button" data-upload-choice="files"><i data-lucide="paperclip"></i><span>Upload files</span><kbd>Ctrl+U</kbd></button><button type="button" data-upload-choice="folder"><i data-lucide="folder-up"></i><span>Upload folder</span><kbd>Ctrl+U, F</kbd></button></div><input id="room-file" type="file" hidden tabindex="-1" multiple><input id="room-folder" type="file" hidden tabindex="-1" webkitdirectory directory multiple></div>
-          <button class="composer-icon-button" id="send-clipboard-btn" type="button" aria-label="Add clipboard text" title="Add clipboard text"><i data-lucide="clipboard-paste"></i></button><div class="composer-input-wrapper"><textarea id="room-message" rows="1" autocomplete="off"
-              placeholder="Write a message…" aria-label="Message"></textarea></div><button
+        <form class="room-composer" id="room-composer"><div class="upload-picker"><button class="composer-icon-button" id="upload-menu-toggle" type="button" aria-label="Add to message" title="Add to message" aria-controls="upload-picker-menu" aria-expanded="false"><i data-lucide="plus"></i></button><div class="upload-picker-menu" id="upload-picker-menu" hidden><button type="button" data-upload-choice="files"><i data-lucide="paperclip"></i><span>Upload files</span><kbd>Ctrl+U</kbd></button><button type="button" data-upload-choice="folder"><i data-lucide="folder-up"></i><span>Upload folder</span><kbd>Ctrl+U, F</kbd></button></div><input id="room-file" type="file" hidden tabindex="-1" multiple><input id="room-folder" type="file" hidden tabindex="-1" webkitdirectory directory multiple></div>
+          <button class="composer-icon-button" id="send-clipboard-btn" type="button" aria-label="Paste text" title="Paste text"><i data-lucide="clipboard-paste"></i><span>Paste text</span></button><div class="composer-input-wrapper"><textarea id="room-message" rows="1" autocomplete="off"
+              placeholder="Message" aria-label="Message"></textarea></div><button
             class="button button-dark composer-send" type="submit" id="send-msg-btn" aria-label="Send message"><span>Send</span><i
               data-lucide="arrow-up"></i></button>
         </form>
       </section>
       <aside class="chat-secondary-column tab-content" data-tab-content="info" id="chat-secondary-column">
-        <section class="simple-info-section"><span class="panel-label">ROOM CODE</span>
-          <div class="room-code-large" id="chat-sidebar-code">—</div><button class="copy-sidebar-btn"
-            id="copy-sidebar-code"><i data-lucide="copy"></i> Copy code</button>
+        <section class="room-share" aria-label="Share this room">
+          <div class="room-share-code">
+            <h2>Room code</h2>
+            <div class="room-code-large" id="chat-sidebar-code">—</div>
+            <button class="copy-sidebar-btn" type="button" id="copy-sidebar-code">
+              <i data-lucide="copy"></i> Copy code
+            </button>
+          </div>
+          <button class="open-room-qr" type="button" aria-label="Enlarge QR code" title="Enlarge QR code" aria-haspopup="dialog">
+            <span class="qr-panel" id="chat-qr-container"><span class="spinner"></span></span>
+            <span class="qr-expand"><i data-lucide="maximize-2"></i> Enlarge</span>
+          </button>
         </section>
-        <section class="simple-info-section simple-qr-section">
-          <div class="qr-panel" id="chat-qr-container" title="Click to enlarge QR code">
-            <div class="spinner"></div>
-          </div><button class="scan-label" type="button">Open QR code</button>
+        <section class="simple-stats" aria-label="Room status">
+          <div><i data-lucide="monitor-smartphone"></i><span id="sidebar-device-count">—</span></div>
+          <div><i data-lucide="clock-3"></i><span><span id="sidebar-timer">30:00</span> left</span></div>
         </section>
-        <section class="simple-info-section simple-stats">
-          <div><span class="panel-label">DEVICES</span><strong id="sidebar-device-count">1 connected</strong></div>
-          <div><span class="panel-label">EXPIRES IN</span><strong id="sidebar-timer">30:00</strong></div>
-        </section>
-        <section class="simple-files">
-          <div class="files-card-header"><span class="panel-label">SHARED FILES</span><span class="panel-badge"
-              id="sidebar-files-count">0</span></div>
-          <button class="download-all-files-button" id="download-all-files-btn" data-download-key="download-all" type="button" disabled
-            title="Download all shared files as a ZIP archive"><i data-lucide="archive-download"></i><span>Download all as ZIP</span></button>
+        <section class="simple-files" aria-labelledby="shared-files-heading">
+          <div class="files-card-header">
+            <h2 id="shared-files-heading">Shared files <span class="panel-badge" id="sidebar-files-count">0</span></h2>
+            <button class="download-all-files-button" id="download-all-files-btn" data-download-key="download-all" type="button" disabled hidden>
+              <i data-lucide="download"></i><span>Download all as ZIP</span>
+            </button>
+          </div>
           <div class="room-files" id="room-files">
-            <div class="files-empty"><small>No files shared yet</small></div>
+            <div class="files-empty">No files shared yet</div>
           </div>
         </section>
       </aside>
@@ -118,8 +124,8 @@
     </div>
   </div>
   <div class="toast" id="toast" role="status"></div>
-  <script type="module" src="js/app.js?v=5"></script>
-  <script>window.addEventListener('load', () => { window.lucide?.createIcons(); document.querySelector('#page-loader')?.classList.add('is-done'); if ('serviceWorker' in navigator) navigator.serviceWorker.register('service-worker.js?v=5').then(registration => registration.update()).catch(() => {}); });</script>
+  <script type="module" src="js/app.js?v=6"></script>
+  <script>window.addEventListener('load', () => { window.lucide?.createIcons(); document.querySelector('#page-loader')?.classList.add('is-done'); if ('serviceWorker' in navigator) navigator.serviceWorker.register('service-worker.js?v=6').then(registration => registration.update()).catch(() => {}); });</script>
 </body>
 
 </html>
