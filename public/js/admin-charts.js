@@ -1,60 +1,52 @@
+import { timeline } from './admin-report.js';
+
 const labels = { users: 'Users', rooms: 'Rooms', messages: 'Messages', files: 'Files' };
-const day = 86400000;
-const format = (date, options) => date.toLocaleString('en-GB', { timeZone: 'UTC', ...options });
-
-export function asDate(value) {
-  if (value == null) return null;
-  const date = value.toDate ? value.toDate() :
-    value.seconds != null ? new Date(value.seconds * 1000) : new Date(value);
-  return Number.isFinite(date.getTime()) ? date : null;
-}
-
-// Group dates in UTC so a local time offset can't move a point across the filter boundary.
-export function timeline({ records, start, end }) {
-  const days = Math.floor((end - start) / day) + 1;
-  const unit = days === 1 ? 'Hourly' : days <= 45 ? 'Daily' : days <= 120 ? 'Weekly' : 'Monthly';
-  const step = unit === 'Hourly' ? day / 24 : unit === 'Weekly' ? 7 * day : day;
-  const cursor = new Date(start);
-  const buckets = [];
-  while (cursor <= end) {
-    const label = unit === 'Hourly' ? format(cursor, { hour: '2-digit', minute: '2-digit' }) :
-      unit === 'Monthly' ? format(cursor, { month: 'short', year: '2-digit' }) :
-      format(cursor, { day: 'numeric', month: 'short' });
-    buckets.push({ label, ids: new Set(), rooms: 0, messages: 0, files: 0 });
-    if (unit === 'Monthly') cursor.setUTCMonth(cursor.getUTCMonth() + 1, 1);
-    else cursor.setTime(cursor.getTime() + step);
-  }
-  function bucket(value) {
-    const date = asDate(value);
-    if (!date || date < start || date > end) return null;
-    const index = unit === 'Monthly'
-      ? 12 * (date.getUTCFullYear() - start.getUTCFullYear()) + date.getUTCMonth() - start.getUTCMonth()
-      : Math.floor((date - start) / step);
-    return buckets[index];
-  }
-  for (const user of records.users) bucket(user.firstSeenAt)?.ids.add(user.id);
-  for (const room of records.rooms) {
-    const point = bucket(room.createdAt);
-    if (!point) continue;
-    point.rooms++;
-    if (room.ownerId) point.ids.add(room.ownerId);
-  }
-  for (const type of ['messages', 'files']) {
-    for (const record of records[type]) {
-      const point = bucket(type === 'files' ? record.uploadedAt : record.createdAt);
-      if (point) point[type]++;
-    }
-  }
-  return {
-    unit,
-    points: buckets.map(({ ids, ...point }) => ({ ...point, users: ids.size }))
-  };
-}
-
 const chart = document.querySelector('#admin-trend-chart');
 const seriesButtons = [...document.querySelectorAll('[data-series]')];
+const styleButtons = [...document.querySelectorAll('[data-chart-type]')];
+const detail = document.querySelector('#trend-detail');
+const roomLink = document.querySelector('#trend-rooms');
 let series = 'users';
+let chartType = 'bars';
+let selectedIndex = null;
 let currentTimeline;
+
+function selectPoint(index) {
+  selectedIndex = index;
+  const point = currentTimeline.points[index];
+  for (const button of chart.querySelectorAll('button')) {
+    const active = Number(button.dataset.index) === index;
+    button.tabIndex = active ? 0 : -1;
+    button.setAttribute('aria-pressed', String(active));
+  }
+  const value = point[series];
+  const noun = value === 1 ? series.slice(0, -1) : series;
+  const peak = value === Math.max(...currentTimeline.points.map(item => item[series]));
+  const when = currentTimeline.unit === 'Hourly' ? point.label : point.period;
+  document.querySelector('#trend-readout').textContent =
+    `${peak ? 'Peak · ' : ''}${value.toLocaleString()} ${noun} · ${when}`;
+  roomLink.hidden = !point.rooms;
+  roomLink.querySelector('span').textContent = `${point.rooms.toLocaleString()} room${point.rooms === 1 ? '' : 's'} created`;
+  detail.hidden = false;
+}
+
+export function selectedPeriod() {
+  return currentTimeline?.points[selectedIndex];
+}
+
+function lineGraphic(points, ceiling) {
+  const coords = points.map((point, i) =>
+    `${(i + .5) * 100 / points.length},${100 - 100 * point[series] / ceiling}`);
+  return `<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" class="trend-line">
+    <defs><linearGradient id="trend-tint" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="currentColor" stop-opacity=".16"/>
+      <stop offset="1" stop-color="currentColor" stop-opacity="0"/>
+    </linearGradient></defs>
+    <polygon points="${50 / points.length},100 ${coords.join(' ')} ${100 - 50 / points.length},100" fill="url(#trend-tint)"/>
+    <polyline points="${coords.join(' ')}" fill="none" stroke="currentColor" stroke-width="2.5"
+      stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
+  </svg>`;
+}
 
 function renderTrend() {
   document.querySelector('#trend-title').textContent = labels[series] + ' over time';
@@ -63,6 +55,8 @@ function renderTrend() {
   document.querySelector('#trend-unit').textContent = unit + ' · UTC';
   const max = Math.max(...points.map(point => point[series]));
   if (!max) {
+    detail.hidden = true;
+    selectedIndex = null;
     chart.innerHTML = '<p class="empty">No ' + labels[series].toLowerCase() + ' in this period.</p>';
     return;
   }
@@ -80,12 +74,14 @@ function renderTrend() {
   const bars = points.map((point, i) => {
     const height = 100 * point[series] / (step * ticks);
     const position = i < last * .25 ? 'start' : i > last * .75 ? 'end' : '';
-    return `<button type="button" class="${position}" style="--height:${height}%"
-      tabindex="${i === 0 ? 0 : -1}" aria-label="${point.label} · ${point[series].toLocaleString()}">
+    return `<button type="button" class="${position}" data-index="${i}" style="--height:${height}%"
+      aria-label="${point.label} · ${point[series].toLocaleString()}">
       ${marked.has(i) ? `<span>${point.label}</span>` : ''}</button>`;
   });
-  chart.innerHTML = `<div class="plot">${grid.join('')}<div class="bars" role="group"
+  const line = chartType === 'line' ? lineGraphic(points, step * ticks) : '';
+  chart.innerHTML = `<div class="plot">${grid.join('')}${line}<div class="bars" role="group"
     aria-label="${labels[series]} by period">${bars.join('')}</div></div>`;
+  selectPoint(selectedIndex ?? points.findIndex(point => point[series] === max));
 }
 
 function renderMix(totals) {
@@ -107,6 +103,7 @@ function renderMix(totals) {
 }
 
 export function renderCharts(data) {
+  selectedIndex = null;
   currentTimeline = data ? timeline(data) : null;
   for (const button of seriesButtons) {
     button.querySelector('.sparkline')?.remove();
@@ -121,6 +118,9 @@ export function renderCharts(data) {
     renderTrend();
     renderMix(data.totals);
   } else {
+    detail.hidden = true;
+    document.querySelector('#trend-readout').textContent = '';
+    roomLink.querySelector('span').textContent = '';
     chart.replaceChildren();
     document.querySelector('#admin-mix').replaceChildren();
     document.querySelector('#trend-unit').textContent = '';
@@ -130,10 +130,24 @@ export function renderCharts(data) {
 for (const button of seriesButtons) {
   button.addEventListener('click', () => {
     series = button.dataset.series;
+    selectedIndex = null;
     for (const item of seriesButtons) item.setAttribute('aria-pressed', String(item === button));
     renderTrend();
   });
 }
+
+for (const button of styleButtons) {
+  button.addEventListener('click', () => {
+    chartType = button.dataset.chartType;
+    for (const item of styleButtons) item.setAttribute('aria-pressed', String(item === button));
+    renderTrend();
+  });
+}
+
+chart.addEventListener('click', event => {
+  const point = event.target.closest('[data-index]');
+  if (point) selectPoint(Number(point.dataset.index));
+});
 
 chart.addEventListener('keydown', event => {
   const { target, key } = event;
@@ -142,8 +156,7 @@ chart.addEventListener('keydown', event => {
     Home: target.parentElement.firstElementChild, End: target.parentElement.lastElementChild }[key];
   if (next instanceof window.HTMLElement) {
     event.preventDefault();
-    target.tabIndex = -1;
-    next.tabIndex = 0;
+    selectPoint(Number(next.dataset.index));
     next.focus();
   }
 });

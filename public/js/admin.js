@@ -2,7 +2,8 @@ import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.3.0/firebas
 import { getAuth, GoogleAuthProvider, getRedirectResult, onAuthStateChanged, signInWithPopup, signInWithRedirect, signOut } from 'https://www.gstatic.com/firebasejs/11.3.0/firebase-auth.js';
 import { collection, collectionGroup, deleteDoc, doc, getDocs, getFirestore, query, Timestamp, updateDoc, where } from 'https://www.gstatic.com/firebasejs/11.3.0/firebase-firestore.js';
 import { firebaseConfig, firebaseReady } from './firebase.js';
-import { asDate, renderCharts } from './admin-charts.js';
+import { renderCharts, selectedPeriod } from './admin-charts.js';
+import { asDate, fileBytes, formatBytes, summarizeRooms, roomState, filterRooms } from './admin-report.js';
 
 const $ = selector => document.querySelector(selector);
 const signInPanel = $('#admin-signin');
@@ -21,6 +22,8 @@ const dialog = $('#admin-management-panel');
 const roomStatus = $('#admin-management-status');
 const roomSearch = $('#room-search');
 const roomFilter = $('#room-filter');
+const roomSort = $('#room-sort');
+const freshness = $('#report-freshness');
 const fromInput = $('#admin-from');
 const toInput = $('#admin-to');
 const refreshButton = $('#admin-refresh');
@@ -36,6 +39,8 @@ let firestoreDb;
 let currentRooms = [];
 let selectedRoom = null;
 let roomDisplayCount = pageSize;
+let roomSlice = null;
+let expiryTimer;
 
 function setAdminTab(tab) {
   for (const button of tabs) {
@@ -127,17 +132,17 @@ async function loadMetrics({ start, end }) {
   const [usersSnapshot, roomsSnapshot, messagesSnapshot, filesSnapshot] = await Promise.all([getDocs(usersQuery), getDocs(roomsQuery), getDocs(messagesQuery), getDocs(filesQuery)]);
   const userIds = new Set(usersSnapshot.docs.map(user => user.id));
   roomsSnapshot.docs.forEach(room => { if (room.data().ownerId) userIds.add(room.data().ownerId); });
-  const roomData = roomsSnapshot.docs.map(room => ({ ...room.data(), id: room.id })).sort((a, b) => asDate(b.createdAt) - asDate(a.createdAt));
-  const expiredRooms = roomData.filter(room => room.status === 'active' && asDate(room.expiresAt)?.getTime() <= Date.now());
-  if (expiredRooms.length) {
-    await Promise.all(expiredRooms.map(room => updateDoc(doc(firestoreDb, 'rooms', room.id), { status: 'deleted', activeUsers: 0 })));
-    expiredRooms.forEach(room => { room.status = 'deleted'; room.activeUsers = 0; });
-  }
+  const roomData = roomsSnapshot.docs.map(room => ({ ...room.data(), id: room.id }));
+  // Use the parent path, including for older records without a roomId field.
+  const roomId = item => item.ref.parent.parent?.id;
   const records = {
     users: usersSnapshot.docs.map(user => ({ id: user.id, firstSeenAt: user.get('firstSeenAt') })),
     rooms: roomData,
-    messages: messagesSnapshot.docs.map(message => ({ createdAt: message.get('createdAt') })),
-    files: filesSnapshot.docs.map(file => ({ uploadedAt: file.get('uploadedAt'), fileSize: file.get('fileSize') ?? file.get('size') }))
+    messages: messagesSnapshot.docs.map(message => ({ roomId: roomId(message), createdAt: message.get('createdAt') })),
+    files: filesSnapshot.docs.map(file => ({
+      roomId: roomId(file), uploadedAt: file.get('uploadedAt'),
+      fileSize: fileBytes(file.get('fileSize') ?? file.get('size'))
+    }))
   };
   const totals = {
     users: userIds.size, roomsCreated: roomData.length,
@@ -149,9 +154,8 @@ async function loadMetrics({ start, end }) {
 function renderInsights(records) {
   const durations = records.rooms.map(room => Math.max(0, (asDate(room.expiresAt) - asDate(room.createdAt)) / 60000)).filter(Number.isFinite);
   const averageDuration = durations.length ? durations.reduce((sum, value) => sum + value, 0) / durations.length : 0;
-  const fileVolume = records.files.reduce((sum, file) => sum + Number(file.fileSize || file.size || 0), 0);
+  const fileVolume = records.files.reduce((sum, file) => sum + file.fileSize, 0);
   const formatDuration = minutes => minutes >= 60 ? `${(minutes / 60).toFixed(1)}h` : `${Math.round(minutes)}m`;
-  const formatBytes = bytes => { if (!bytes) return '0 B'; const units = ['B', 'KB', 'MB', 'GB']; const index = Math.min(units.length - 1, Math.floor(Math.log(bytes) / Math.log(1024))); return `${(bytes / 1024 ** index).toFixed(index ? 1 : 0)} ${units[index]}`; };
   $('[data-insight="avgRoomDuration"]').textContent = durations.length ? formatDuration(averageDuration) : '—';
   $('[data-insight="messagesPerRoom"]').textContent = records.rooms.length ? (records.messages.length / records.rooms.length).toFixed(1) : '0';
   $('[data-insight="filesPerRoom"]').textContent = records.rooms.length ? (records.files.length / records.rooms.length).toFixed(1) : '0';
@@ -165,25 +169,39 @@ function element(tag, text, className) {
   return item;
 }
 
-function statusLabel(room) {
-  return room.status === 'active' ? 'Active' : room.status === 'deleted' ? 'Deleted' : 'Unknown';
+function statusLabel(state) {
+  if (state === 'expired') return 'Expired';
+  if (state === 'active') return 'Active';
+  return state === 'deleted' ? 'Deleted' : 'Unknown';
 }
 
 function renderRooms() {
-  const term = roomSearch.value.trim();
+  const now = Date.now();
+  const search = roomSearch.value;
   const status = roomFilter.value;
-  const matches = currentRooms.filter(room => room.id.includes(term) && (!status || room.status === status));
+  const sort = roomSort.value;
+  const matches = filterRooms(currentRooms, { search, status, sort, slice: roomSlice }, now);
+  $('#reset-room-filters').hidden = !search && !status && !roomSlice && sort === 'newest';
+  $('#room-slice').hidden = !roomSlice;
+  $('#clear-slice span').textContent = roomSlice ? 'Created ' + roomSlice.period + ' UTC' : '';
   const visible = matches.slice(0, roomDisplayCount);
   const body = $('#admin-recent-rooms');
   body.replaceChildren();
   for (const room of visible) {
     const row = body.insertRow();
-    row.insertCell().textContent = room.id;
-    row.insertCell().append(element('span', statusLabel(room), room.status === 'active' ? 'room-status active' : 'room-status'));
+    const state = roomState(room, now);
+    const id = row.insertCell();
+    id.textContent = room.id;
+    if (['messages', 'files', 'bytes'].includes(sort)) {
+      const noun = room[sort] === 1 ? sort.slice(0, -1) : sort;
+      const summary = sort === 'bytes' ? formatBytes(room.bytes) : `${room[sort].toLocaleString()} ${noun}`;
+      id.append(element('small', summary));
+    }
+    row.insertCell().append(element('span', statusLabel(state), 'room-status ' + statusLabel(state).toLowerCase()));
     row.insertCell().textContent = formatDate(room.createdAt);
     row.insertCell().textContent = formatDate(room.expiresAt);
     row.insertCell().textContent = durationLabel(room.createdAt, room.expiresAt);
-    row.insertCell().textContent = Number(room.activeUsers || 0);
+    row.insertCell().textContent = state === 'active' ? Number(room.activeUsers || 0) : 0;
     row.append(element('td', room.ownerId ? String(room.ownerId).slice(0, 8) + '…' : '—', 'room-owner'));
     const open = element('button', 'Open');
     open.type = 'button';
@@ -195,27 +213,47 @@ function renderRooms() {
   const empty = $('#admin-rooms-empty');
   empty.hidden = !!matches.length;
   empty.textContent = currentRooms.length ? 'No matching rooms.' : 'No rooms in this period.';
-  $('#room-count').textContent = `${visible.length} of ${matches.length} rooms`;
+  $('#room-count').textContent = `${visible.length} of ${matches.length} room${matches.length === 1 ? '' : 's'}`;
   $('#admin-load-more').hidden = visible.length >= matches.length;
 }
 
-function openRoom(room) {
-  selectedRoom = room;
-  $('#room-title').textContent = 'Room ' + room.id;
-  roomStatus.textContent = '';
+function renderRoomDetails(room) {
+  const state = roomState(room);
   const fields = [
-    ['Status', statusLabel(room)], ['Created (local)', formatDate(room.createdAt)],
+    ['Status', statusLabel(state)], ['Created (local)', formatDate(room.createdAt)],
     ['Expires (local)', formatDate(room.expiresAt)], ['Duration', durationLabel(room.createdAt, room.expiresAt)],
-    ['Active users', Number(room.activeUsers || 0)], ['Owner ID', room.ownerId || '—']
+    ['Active users', state === 'active' ? Number(room.activeUsers || 0) : 0], ['Owner ID', room.ownerId || '—']
   ];
   $('#admin-selected-room').replaceChildren(...fields.map(([label, value]) => {
     const field = document.createElement('div');
     field.append(element('dt', label), element('dd', value));
     return field;
   }));
-  $('[data-manage="expire"]').disabled = room.status !== 'active';
+  $('#room-messages').textContent = room.messages.toLocaleString();
+  $('#room-files').textContent = room.files.toLocaleString();
+  $('#room-volume').textContent = formatBytes(room.bytes);
+  $('[data-manage="expire"]').disabled = state !== 'active' || dialog.hasAttribute('aria-busy');
+}
+
+function openRoom(room) {
+  selectedRoom = room;
+  $('#room-title').textContent = 'Room ' + room.id;
+  $('#copy-room span').textContent = '';
+  roomStatus.textContent = '';
+  renderRoomDetails(room);
   dialog.showModal();
 }
+
+$('#copy-room').addEventListener('click', async () => {
+  const room = selectedRoom;
+  if (!room) return;
+  try {
+    await navigator.clipboard.writeText(room.id);
+    if (room === selectedRoom) $('#copy-room span').textContent = 'Copied';
+  } catch {
+    if (room === selectedRoom) roomStatus.textContent = 'Copy unavailable. Select the room ID above.';
+  }
+});
 
 $('#room-close').addEventListener('click', () => dialog.close());
 dialog.addEventListener('close', () => { selectedRoom = null; });
@@ -223,12 +261,72 @@ $('#admin-load-more').addEventListener('click', () => {
   roomDisplayCount += pageSize;
   renderRooms();
 });
-for (const input of [roomSearch, roomFilter]) {
+for (const input of [roomSearch, roomFilter, roomSort]) {
   input.addEventListener('input', () => {
     roomDisplayCount = pageSize;
     renderRooms();
   });
 }
+
+function resetRoomFilters(slice = null) {
+  roomSlice = slice;
+  roomDisplayCount = pageSize;
+  roomSearch.value = roomFilter.value = '';
+  roomSort.value = 'newest';
+  renderRooms();
+}
+
+$('#trend-rooms').addEventListener('click', () => {
+  const point = selectedPeriod();
+  if (!point?.rooms) return;
+  resetRoomFilters(point);
+  setAdminTab($('#tab-rooms'));
+  $('#tab-rooms').focus();
+});
+$('#clear-slice').addEventListener('click', () => {
+  roomSlice = null;
+  roomDisplayCount = pageSize;
+  renderRooms();
+  roomSearch.focus();
+});
+$('#reset-room-filters').addEventListener('click', () => {
+  resetRoomFilters();
+  roomSearch.focus();
+});
+
+document.addEventListener('keydown', event => {
+  if (event.defaultPrevented || dashboard.hidden || dialog.open || event.altKey || event.ctrlKey || event.metaKey) return;
+  if (event.key !== '/' || event.target.matches('input, select, textarea, [contenteditable]')) return;
+  event.preventDefault();
+  calendar.open = account.open = false;
+  setAdminTab($('#tab-rooms'));
+  roomSearch.focus();
+  roomSearch.select();
+});
+
+// Keep expiry accurate while the admin tab stays open, without polling Firestore.
+function scheduleExpiry() {
+  clearTimeout(expiryTimer);
+  const now = Date.now();
+  let next = Infinity;
+  for (const room of currentRooms) {
+    if (room.status !== 'active') continue;
+    const expires = asDate(room.expiresAt)?.getTime();
+    if (expires > now) next = Math.min(next, expires);
+  }
+  if (!Number.isFinite(next)) return;
+  expiryTimer = setTimeout(updateRoomStates, Math.min(next - now + 1, 2147483647));
+}
+
+function updateRoomStates() {
+  renderRooms();
+  if (dialog.open && selectedRoom) renderRoomDetails(selectedRoom);
+  scheduleExpiry();
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && currentRooms.length) updateRoomStates();
+});
 
 async function deleteRoomData(room) {
   const roomRef = doc(firestoreDb, 'rooms', room.id);
@@ -248,6 +346,7 @@ async function manageRoom(action) {
   const room = selectedRoom;
   if (!room) return;
   const expire = action === 'expire';
+  if (expire && roomState(room) !== 'active') return;
   const warning = expire
     ? `Expire room ${room.id}? Participants will no longer be able to use it.`
     : `Permanently delete room ${room.id} and its messages, file records and chunks from Firestore? This cannot be undone.`;
@@ -270,7 +369,7 @@ async function manageRoom(action) {
   } finally {
     dialog.removeAttribute('aria-busy');
     $('#room-close').disabled = false;
-    for (const button of manageButtons) button.disabled = button.dataset.manage === 'expire' && room.status !== 'active';
+    for (const button of manageButtons) button.disabled = button.dataset.manage === 'expire' && roomState(room) !== 'active';
   }
   if (adminAuth.currentUser !== user) return;
   dialog.close();
@@ -287,11 +386,17 @@ for (const button of manageButtons) {
 }
 
 function resetReport() {
+  clearTimeout(expiryTimer);
   currentRooms = [];
+  roomSlice = null;
+  $('#room-slice').hidden = $('#reset-room-filters').hidden = true;
+  $('#clear-slice span').textContent = '';
+  freshness.textContent = '';
   dialog.close();
   $('#room-title').textContent = 'Room details';
   roomStatus.textContent = '';
   $('#admin-selected-room').replaceChildren();
+  for (const field of document.querySelectorAll('.room-activity dd')) field.textContent = '';
   $('#admin-recent-rooms').replaceChildren();
   $('#room-count').textContent = '';
   $('#admin-load-more').hidden = $('#admin-rooms-empty').hidden = true;
@@ -305,6 +410,7 @@ async function refreshMetrics() {
   const dates = reportRange();
   updateRange(dates);
   errorMessage.hidden = true;
+  freshness.textContent = 'Updating…';
   dashboard.setAttribute('aria-busy', 'true');
   $('#rooms').inert = true;
   refreshButton.disabled = true;
@@ -314,10 +420,13 @@ async function refreshMetrics() {
     for (const metric of metricFields) {
       $(`[data-metric="${metric}"]`).textContent = data.totals[metric].toLocaleString();
     }
-    currentRooms = data.records.rooms;
+    currentRooms = summarizeRooms(data.records);
+    if (roomSlice && (roomSlice.until <= dates.start || roomSlice.from > dates.end)) roomSlice = null;
     renderInsights(data.records);
-    renderRooms();
+    updateRoomStates();
     renderCharts(data);
+    const time = new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+    freshness.textContent = 'Updated ' + time + ' local';
   } catch (error) {
     if (thisRequest !== requestNumber) return;
     resetReport();
@@ -415,8 +524,7 @@ function handleSession(user) {
   ++requestNumber;
   account.open = calendar.open = false;
   resetReport();
-  roomSearch.value = roomFilter.value = '';
-  roomDisplayCount = pageSize;
+  resetRoomFilters();
   setAdminTab(tabs[0]);
   $('#admin-feedback').hidden = errorMessage.hidden = true;
   $('#admin-email').textContent = user?.email || '';

@@ -72,7 +72,10 @@
 
       <section id="admin-dashboard" hidden>
         <div class="report-heading">
-          <h1 id="report-title">Usage <em>overview</em></h1>
+          <div class="report-name">
+            <h1 id="report-title">Usage <em>overview</em></h1>
+            <p id="report-freshness" role="status"></p>
+          </div>
           <div class="filters">
             <div class="periods" role="group" aria-label="Reporting period">
               <button type="button" data-period="today" aria-pressed="true">Today</button>
@@ -122,9 +125,25 @@
             <section class="panel" id="trend">
               <div class="panel-heading">
                 <h2 id="trend-title">Users over time</h2>
-                <span id="trend-unit"></span>
+                <div class="trend-tools">
+                  <span id="trend-unit"></span>
+                  <div class="chart-types" role="group" aria-label="Chart style">
+                    <button type="button" data-chart-type="bars" aria-pressed="true" aria-label="Bar chart" title="Bar chart">
+                      <i data-lucide="chart-column" aria-hidden="true"></i>
+                    </button>
+                    <button type="button" data-chart-type="line" aria-pressed="false" aria-label="Line chart" title="Line chart">
+                      <i data-lucide="chart-line" aria-hidden="true"></i>
+                    </button>
+                  </div>
+                </div>
               </div>
               <div id="admin-trend-chart"></div>
+              <div class="trend-detail" id="trend-detail" hidden>
+                <span id="trend-readout" aria-live="polite"></span>
+                <button type="button" id="trend-rooms">
+                  <span></span><i data-lucide="arrow-up-right" aria-hidden="true"></i>
+                </button>
+              </div>
             </section>
             <section class="panel mix-panel">
               <h2>Activity mix</h2>
@@ -144,14 +163,28 @@
             <div class="room-tools">
               <label class="room-search">
                 <i data-lucide="search"></i>
-                <input id="room-search" type="search" placeholder="Search room ID" aria-label="Search room ID" autocomplete="off">
+                <input id="room-search" type="search" placeholder="Search room ID" aria-label="Search room ID" aria-keyshortcuts="/" autocomplete="off">
+                <kbd aria-hidden="true">/</kbd>
               </label>
               <select id="room-filter" aria-label="Room status">
                 <option value="">All statuses</option>
                 <option value="active">Active</option>
+                <option value="expired">Expired</option>
                 <option value="deleted">Deleted</option>
               </select>
+              <select id="room-sort" aria-label="Sort rooms">
+                <option value="newest">Newest first</option>
+                <option value="oldest">Oldest first</option>
+                <option value="messages">Most messages</option>
+                <option value="files">Most files</option>
+                <option value="bytes">Largest volume</option>
+              </select>
               <span id="room-zone"></span>
+            </div>
+            <div id="room-slice" hidden>
+              <button id="clear-slice" type="button" title="Show the whole date range">
+                <span></span><i data-lucide="x" aria-hidden="true"></i>
+              </button>
             </div>
             <table>
               <thead>
@@ -165,6 +198,7 @@
             <p class="empty" id="admin-rooms-empty" hidden></p>
             <div class="room-footer">
               <span id="room-count" role="status"></span>
+              <button id="reset-room-filters" type="button" hidden>Reset filters</button>
               <button id="admin-load-more" type="button" hidden>Load more rooms <i data-lucide="chevron-down"></i></button>
             </div>
           </div>
@@ -175,9 +209,20 @@
   <dialog id="admin-management-panel" aria-labelledby="room-title">
     <div class="panel-heading">
       <h2 id="room-title">Room details</h2>
+      <button id="copy-room" type="button" aria-label="Copy room ID" title="Copy room ID">
+        <i data-lucide="copy" aria-hidden="true"></i><span role="status"></span>
+      </button>
       <button id="room-close" type="button" aria-label="Close room details" autofocus><i data-lucide="x"></i></button>
     </div>
     <dl id="admin-selected-room"></dl>
+    <section class="room-activity" aria-labelledby="room-activity-title">
+      <h3 id="room-activity-title">Activity in range</h3>
+      <dl>
+        <div><dt>Messages</dt><dd id="room-messages"></dd></div>
+        <div><dt>Files</dt><dd id="room-files"></dd></div>
+        <div><dt>File volume</dt><dd id="room-volume"></dd></div>
+      </dl>
+    </section>
     <p id="admin-management-status" role="status"></p>
     <div class="manage-actions">
       <button type="button" data-manage="expire">Expire room</button>
