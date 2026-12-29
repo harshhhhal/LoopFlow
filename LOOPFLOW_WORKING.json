@@ -12,14 +12,14 @@
       "landing_page": "index.html",
       "room_page": "chat.html",
       "production_room_route": "/chat, rewritten by vercel.json to chat.html",
-      "local_server": "lan-server.js, normally started with node lan-server.js"
+      "local_server": "server/lan-server.js, normally started with node server/lan-server.js"
     }
   },
   "runtime_modes": {
     "selection_rule": "When a user creates or joins a room, app.js first checks whether the local companion service is available. It uses LAN mode when available; otherwise it uses Firebase mode.",
     "lan": {
       "when_used": "The companion service is reachable, or the room URL has mode=lan.",
-      "server": "lan-server.js listens on port 3847 and binds to 0.0.0.0.",
+      "server": "server/lan-server.js listens on port 3847 and binds to 0.0.0.0.",
       "transport": "REST-like JSON endpoints for mutations and Server-Sent Events for realtime room updates.",
       "persistence": "None. Rooms, messages, and files live only in the Node process memory.",
       "lifecycle": "The server deletes expired rooms every minute. Restarting the server discards all rooms immediately.",
@@ -125,7 +125,7 @@
     "storage.js": "Firebase file upload implementation and chunked-upload fallback.",
     "firebase.js": "Firebase SDK imports, configuration, initialized services, and anonymous-auth helper.",
     "lan.js": "Browser client for the local companion service.",
-    "lan-server.js": "Local HTTP/SSE companion server, room memory store, expiration cleanup, and static-file serving.",
+    "lan-server.js": "server/lan-server.js: Local HTTP/SSE companion server, room memory store, expiration cleanup, and static-file serving from public/.",
     "utils.js": "Shared file-type, byte-formatting, data-URL, and message-formatting helpers.",
     "firestore.rules": "Firestore access policy intended for deployment.",
     "storage.rules": "Firebase Storage access policy intended for deployment.",
@@ -133,7 +133,7 @@
     "vercel.json": "Vercel clean URL rewrite from /chat to chat.html."
   },
   "local_run": {
-    "command": "node lan-server.js",
+    "command": "node server/lan-server.js",
     "address": "http://localhost:3847 on the PC; use the QR code or detected LAN address for another device.",
     "current_project_note": "The local service is suitable for temporary same-network transfer and has no database or durable storage."
   },

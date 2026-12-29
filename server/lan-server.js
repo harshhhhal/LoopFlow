@@ -1,4 +1,4 @@
-// LoopFlow LAN companion. Run on the PC: node lan-server.js
+// LoopFlow LAN companion. Run from the project root: node server/lan-server.js
 // It keeps temporary room data in memory and serves this project to devices on the same LAN/hotspot.
 import http from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
@@ -7,7 +7,7 @@ import { extname, join, normalize } from 'node:path';
 import { networkInterfaces } from 'node:os';
 
 const PORT = Number(process.env.LOOPFLOW_PORT || 3847);
-const ROOT = process.cwd();
+const ROOT = join(process.cwd(), 'public');
 const TTL = 30 * 60 * 1000;
 const MAX_BODY = 75 * 1024 * 1024; // 75 MB (allows 50 MB binary + base64 overhead)
 const rooms = new Map();
@@ -58,7 +58,7 @@ const server = http.createServer(async (request, response) => {
       if (action === 'messages' && request.method === 'POST') { const message = data.message && typeof data.message === 'object' ? data.message : { type: 'text', content: String(data.content || '').slice(0, 10000) }; room.messages.push({ ...message, id: crypto.randomUUID(), senderId: data.senderId || 'local', senderName: data.senderName || 'Device', createdAt: Date.now() }); broadcast(room, 'room', snapshot(room)); return json(response, 201, snapshot(room)); }
       if (action === 'files' && request.method === 'POST') { const file = { id: crypto.randomUUID(), fileName: String(data.name || 'file'), filePath: String(data.path || data.name || 'file'), fileType: String(data.type || ''), fileSize: Number(data.size || 0), fileURL: data.data, senderId: data.senderId || 'local', uploadedAt: Date.now() }; room.files.unshift(file); room.messages.push({ ...file, senderName: data.senderName || 'Device', type: 'file', createdAt: Date.now() }); broadcast(room, 'room', snapshot(room)); return json(response, 201, snapshot(room)); }
     }
-    const relative = url.pathname === '/' ? 'index.html' : url.pathname === '/chat' ? 'chat.html' : url.pathname.slice(1);
+    const relative = url.pathname === '/' ? 'index.html' : url.pathname === '/chat' ? 'chat.html' : url.pathname === '/admin' ? 'admin.html' : url.pathname.slice(1);
     const filePath = normalize(join(ROOT, relative)); if (!filePath.startsWith(ROOT)) return json(response, 403, { error: 'Not found.' });
     await stat(filePath); response.writeHead(200, { 'Content-Type': mime[extname(filePath)] || 'application/octet-stream', 'Cache-Control': 'no-store' }); createReadStream(filePath).pipe(response);
   } catch (error) { json(response, error.message.includes('large') ? 413 : 400, { error: error.message || 'Request failed.' }); }

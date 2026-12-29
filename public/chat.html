@@ -22,21 +22,21 @@
   <meta property="og:url" content="https://loopfloww.vercel.app/chat">
   <meta property="og:title" content="Private Room | LoopFlow">
   <meta property="og:description" content="A temporary LoopFlow room for moving messages and files between devices.">
-  <meta property="og:image" content="https://loopfloww.vercel.app/og_image.png">
+  <meta property="og:image" content="https://loopfloww.vercel.app/assets/og_image.png">
   <meta property="og:image:type" content="image/png">
   <meta property="og:image:width" content="853">
   <meta property="og:image:height" content="480">
   <meta property="og:image:alt" content="LoopFlow — move text, links, and files between devices">
   <meta name="theme-color" content="#12100e" media="(prefers-color-scheme: dark)">
   <meta name="theme-color" content="#fcfbfa" media="(prefers-color-scheme: light)">
-  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
   <link rel="manifest" href="manifest.json">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Prata&display=swap"
     rel="stylesheet">
   <script>(() => { if (localStorage.getItem('loopflow_theme') === 'dark') document.documentElement.classList.add('dark'); })();</script>
-  <link rel="stylesheet" href="styles.css?v=20261007-download-progress">
+  <link rel="stylesheet" href="css/styles.css?v=20261007-download-progress">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
   <script src="https://unpkg.com/lucide@latest"></script>
 </head>
@@ -46,11 +46,11 @@
   <noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-TSQLV492"
   height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
   <!-- End Google Tag Manager (noscript) -->
-  <div class="page-loader" id="page-loader" aria-hidden="true"><img class="loader-mark" src="favicon.svg" alt=""><span
+  <div class="page-loader" id="page-loader" aria-hidden="true"><img class="loader-mark" src="assets/favicon.svg" alt=""><span
       class="loader-line"></span></div>
   <main class="chat-app-view simple-room-app" id="chat-view">
     <header class="simple-room-header"><a class="simple-room-brand" href="/" aria-label="LoopFlow home"><img
-          class="brand-glyph" src="favicon.svg" alt=""><span>LoopFlow</span></a>
+          class="brand-glyph" src="assets/favicon.svg" alt=""><span>LoopFlow</span></a>
       <div class="simple-room-meta"><button class="chat-room-badge" id="chat-room-badge" type="button"
           aria-label="Copy room code"><i data-lucide="copy"></i><b id="chat-room-code-text">000 000</b></button>
         <div class="chat-timer-badge"><i data-lucide="clock-3"></i><span id="chat-timer">30:00</span></div><button
@@ -117,7 +117,7 @@
     </div>
   </div>
   <div class="toast" id="toast" role="status"></div>
-  <script type="module" src="app.js?v=20261007-download-progress"></script>
+  <script type="module" src="js/app.js?v=20261007-download-progress"></script>
   <script>window.addEventListener('load', () => { window.lucide?.createIcons(); document.querySelector('#page-loader')?.classList.add('is-done'); if ('serviceWorker' in navigator) navigator.serviceWorker.register('service-worker.js?v=4').then(registration => registration.update()).catch(() => {}); });</script>
 </body>
 

@@ -10,7 +10,7 @@
     "rules": "storage.rules"
   },
   "hosting": {
-    "public": ".",
+    "public": "public",
     "rewrites": [
       { "source": "/chat", "destination": "/chat.html" },
       { "source": "/admin", "destination": "/admin.html" }

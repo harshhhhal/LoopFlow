@@ -23,7 +23,7 @@
   <meta property="og:url" content="https://loopfloww.vercel.app/">
   <meta property="og:title" content="LoopFlow | Send Files Between Devices, Privately">
   <meta property="og:description" content="Send text, links, and files between your devices in a temporary room. Join by QR code or six-digit code, track transfers, and choose LAN or internet.">
-  <meta property="og:image" content="https://loopfloww.vercel.app/og_image.png">
+  <meta property="og:image" content="https://loopfloww.vercel.app/assets/og_image.png">
   <meta property="og:image:type" content="image/png">
   <meta property="og:image:width" content="853">
   <meta property="og:image:height" content="480">
@@ -31,18 +31,18 @@
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="LoopFlow | Send Files Between Devices, Privately">
   <meta name="twitter:description" content="Send text, links, and files between your devices in a temporary room. Join by QR code or six-digit code, track transfers, and choose LAN or internet.">
-  <meta name="twitter:image" content="https://loopfloww.vercel.app/og_image.png">
+  <meta name="twitter:image" content="https://loopfloww.vercel.app/assets/og_image.png">
   <meta name="twitter:image:alt" content="LoopFlow — move text, links, and files between devices">
   <meta name="theme-color" content="#12100e" media="(prefers-color-scheme: dark)">
   <meta name="theme-color" content="#fcfbfa" media="(prefers-color-scheme: light)">
-  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
   <link rel="manifest" href="manifest.json">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Prata&display=swap"
     rel="stylesheet">
   <script>(() => { if (localStorage.getItem('loopflow_theme') === 'dark') document.documentElement.classList.add('dark'); })();</script>
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="css/styles.css">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
   <script src="https://unpkg.com/lucide@latest"></script>
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"LoopFlow","url":"https://loopfloww.vercel.app/","description":"Send text, links, and files between your devices in a temporary room. Join by QR code or six-digit code, track transfers, and choose LAN or internet.","applicationCategory":"UtilitiesApplication","operatingSystem":"Any","browserRequirements":"Requires JavaScript","featureList":["Text and link sharing","File and folder transfers up to 50 MiB per file","LAN and Firebase rooms","QR code room joining","Transfer progress","Temporary rooms from 10 minutes to 2 hours"]}</script>
@@ -53,11 +53,11 @@
   <noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-TSQLV492"
   height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
   <!-- End Google Tag Manager (noscript) -->
-  <div class="page-loader" id="page-loader" aria-hidden="true"><img class="loader-mark" src="favicon.svg" alt=""><span
+  <div class="page-loader" id="page-loader" aria-hidden="true"><img class="loader-mark" src="assets/favicon.svg" alt=""><span
       class="loader-line"></span></div>
   <div id="landing-view" class="simple-home-shell">
     <header class="simple-home-header"><a class="simple-home-brand" href="#home" aria-label="LoopFlow home"><img
-          class="brand-glyph" src="favicon.svg" alt=""><span>LoopFlow</span></a><div class="simple-home-header-actions"><a
+          class="brand-glyph" src="assets/favicon.svg" alt=""><span>LoopFlow</span></a><div class="simple-home-header-actions"><a
           class="simple-home-about-link" href="about.html">About</a><button class="theme-toggle" id="theme-toggle"
           aria-label="Toggle dark mode"><i data-lucide="sun-moon"></i></button></div>
     </header>
@@ -97,7 +97,7 @@
     </section>
   </div>
   <div class="toast" id="toast" role="status"></div>
-  <script type="module" src="app.js"></script>
+  <script type="module" src="js/app.js"></script>
   <script>window.addEventListener('load', () => { window.lucide?.createIcons(); document.querySelector('#page-loader')?.classList.add('is-done'); if ('serviceWorker' in navigator) navigator.serviceWorker.register('service-worker.js?v=4').then(registration => registration.update()).catch(() => {}); });</script>
 </body>
 

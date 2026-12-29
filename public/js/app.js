@@ -264,7 +264,7 @@ function addQrLogo(container) {
   container.style.position = 'relative';
   const logo = document.createElement('img');
   logo.className = 'qr-center-logo';
-  logo.src = new URL('./favicon.svg', import.meta.url).href;
+  logo.src = new URL('../assets/favicon.svg', import.meta.url).href;
   logo.alt = 'LoopFlow';
   logo.setAttribute('aria-hidden', 'true');
   Object.assign(logo.style, {

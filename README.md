@@ -17,6 +17,16 @@
 
 ---
 
+## Project layout
+
+The repository keeps deployable browser files in `public/`, browser modules in `public/js/`, styles in `public/css/`, and images/icons in `public/assets/`. The dependency-free LAN companion lives in `server/lan-server.js`. Firebase rules, indexes, hosting configuration, and Vercel configuration remain at the root because their CLIs expect those locations.
+
+Start the LAN companion from the project root with:
+
+```bash
+node server/lan-server.js
+```
+
 ## ✨ Features
 
 ```mermaid
@@ -76,7 +86,7 @@ Perfect for quick transfers between devices on the same Wi-Fi network:
 
 2. **Start the LAN server**
    ```bash
-   node lan-server.js
+   node server/lan-server.js
    ```
 
 3. **Open on host device**
@@ -94,10 +104,10 @@ Perfect for quick transfers between devices on the same Wi-Fi network:
 **Example with custom port:**
 ```bash
 # Windows PowerShell
-$env:LOOPFLOW_PORT=8080; node lan-server.js
+$env:LOOPFLOW_PORT=8080; node server/lan-server.js
 
 # macOS/Linux
-LOOPFLOW_PORT=8080 node lan-server.js
+LOOPFLOW_PORT=8080 node server/lan-server.js
 ```
 
 ---
@@ -115,7 +125,7 @@ LOOPFLOW_PORT=8080 node lan-server.js
 
 | Mode | Use Case | Data Storage | Speed | Setup Required |
 |------|----------|--------------|-------|----------------|
-| **🏠 LAN** | Same Wi-Fi network | Server memory | Fastest | Just run `node lan-server.js` |
+| **🏠 LAN** | Same Wi-Fi network | Server memory | Fastest | Just run `node server/lan-server.js` |
 | **🌐 Firebase** | Internet/Different networks | Cloud Firestore | Fast | Firebase project setup |
 | **🔗 WebRTC** | Direct peer-to-peer | Client devices | Variable | Automatic fallback |
 

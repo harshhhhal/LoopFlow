@@ -6,19 +6,19 @@
   <meta name="robots" content="noindex, nofollow">
   <meta name="theme-color" content="#fcfbfa">
   <title>Admin dashboard | LoopFlow</title>
-  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Prata&display=swap" rel="stylesheet">
   <script>(() => { if (localStorage.getItem('loopflow_theme') === 'dark') document.documentElement.classList.add('dark'); })();</script>
-  <link rel="stylesheet" href="styles.css">
-  <link rel="stylesheet" href="admin.css">
+  <link rel="stylesheet" href="css/styles.css">
+  <link rel="stylesheet" href="css/admin.css">
   <script src="https://unpkg.com/lucide@latest"></script>
 </head>
 <body class="admin-page">
   <main class="admin-shell">
     <header class="admin-header">
-      <a class="admin-brand" href="/" aria-label="LoopFlow home"><img src="favicon.svg" alt=""><span>LoopFlow</span><small>ADMIN</small></a>
+      <a class="admin-brand" href="/" aria-label="LoopFlow home"><img src="assets/favicon.svg" alt=""><span>LoopFlow</span><small>ADMIN</small></a>
       <div class="admin-header-actions">
         <a class="admin-home-link" href="/">Back to LoopFlow</a>
         <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Toggle dark mode"><i data-lucide="sun-moon"></i></button>
@@ -50,12 +50,20 @@
         </div>
       </div>
 
-      <div class="admin-periods" role="group" aria-label="Reporting period">
+      <div class="admin-toolbar">
+        <div class="admin-periods" role="group" aria-label="Reporting period">
         <button type="button" data-period="today" aria-pressed="true">Today</button>
         <button type="button" data-period="week" aria-pressed="false">Last week</button>
         <button type="button" data-period="month" aria-pressed="false">Last month</button>
         <button type="button" data-period="year" aria-pressed="false">One year</button>
-        <button type="button" class="admin-refresh" id="admin-refresh" aria-label="Refresh metrics"><i data-lucide="refresh-cw"></i></button>
+        </div>
+        <form class="admin-custom-range" id="admin-custom-range">
+          <label>From <input id="admin-from" type="date" required></label>
+          <span>—</span>
+          <label>To <input id="admin-to" type="date" required></label>
+          <button type="submit">Apply</button>
+        </form>
+        <button type="button" class="admin-refresh" id="admin-refresh" aria-label="Refresh metrics"><i data-lucide="refresh-cw"></i><span>Refresh</span></button>
       </div>
       <p class="admin-range" id="admin-range" aria-live="polite"></p>
 
@@ -78,9 +86,32 @@
         </article>
       </div>
       <p class="admin-error" id="admin-error" role="alert" hidden></p>
+
+      <div class="admin-analytics-grid">
+        <section class="admin-panel admin-trend-panel">
+          <div class="admin-panel-heading">
+            <div><span class="admin-panel-kicker">ACTIVITY OVER TIME</span><h3>Usage trend</h3></div>
+            <div class="admin-legend" aria-label="Chart legend"><span class="legend-users">Users</span><span class="legend-rooms">Rooms</span><span class="legend-messages">Messages</span><span class="legend-files">Files</span></div>
+          </div>
+          <div class="admin-chart-wrap" id="admin-trend-chart" role="img" aria-label="Usage trend chart"></div>
+          <div class="admin-chart-axis" id="admin-chart-axis"></div>
+        </section>
+        <section class="admin-panel admin-mix-panel">
+          <div class="admin-panel-heading"><div><span class="admin-panel-kicker">SHARE OF ACTIVITY</span><h3>Activity mix</h3></div></div>
+          <div class="admin-mix" id="admin-mix"></div>
+          <p class="admin-panel-footnote">Based on records currently retained in Firestore.</p>
+        </section>
+      </div>
+
+      <section class="admin-panel admin-rooms-panel">
+        <div class="admin-panel-heading"><div><span class="admin-panel-kicker">ROOM LOGS</span><h3>Room activity</h3></div><span class="admin-live-dot"><i></i> Live data</span></div>
+        <div class="admin-table-wrap"><table><thead><tr><th>Room</th><th>Created</th><th>Expires</th><th>Duration</th><th>Status</th><th>Users</th><th>Owner</th></tr></thead><tbody id="admin-recent-rooms"></tbody></table></div>
+        <p class="admin-empty" id="admin-rooms-empty" hidden>No rooms were created in this period.</p>
+      </section>
+
       <p class="admin-data-note">Counts use records still present in Firestore and UTC calendar days. Users combine owners of retained rooms with anonymous accounts first seen by the tracker. Deleted activity and past visitors not represented in retained records cannot be counted.</p>
     </section>
   </main>
-  <script type="module" src="admin.js"></script>
+  <script type="module" src="js/admin.js"></script>
 </body>
 </html>

@@ -1,5 +1,5 @@
 const CACHE_NAME = 'loopflow-shell-v4';
-const SHELL = ['/', '/index.html', '/chat.html', '/styles.css', '/app.js', '/room.js', '/lan.js', '/storage.js', '/utils.js', '/firebase.js', '/webrtc.js', '/manifest.json', '/favicon.svg'];
+const SHELL = ['/', '/index.html', '/chat.html', '/css/styles.css', '/css/admin.css', '/js/app.js', '/js/admin.js', '/js/room.js', '/js/lan.js', '/js/storage.js', '/js/utils.js', '/js/firebase.js', '/js/webrtc.js', '/manifest.json', '/assets/favicon.svg'];
 const DOWNLOAD_PREFIX = '/__loopflow-download__/';
 const pendingDownloads = new Map();
 
