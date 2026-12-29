@@ -4,86 +4,186 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="robots" content="noindex, nofollow">
-  <meta name="theme-color" content="#f7f8fa">
+  <meta name="theme-color" content="#f3eee3">
   <title>Admin | LoopFlow</title>
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Prata&display=swap" rel="stylesheet">
-  <script>(() => { if (localStorage.getItem('loopflow_theme') === 'dark') document.documentElement.classList.add('dark'); })();</script>
+  <script>if (localStorage.getItem('loopflow_theme') === 'dark') document.documentElement.classList.add('dark');</script>
   <link rel="stylesheet" href="css/styles.css">
   <link rel="stylesheet" href="css/admin.css">
-  <script src="https://unpkg.com/lucide@latest"></script>
+  <script defer src="https://unpkg.com/lucide@latest"></script>
 </head>
 <body class="admin-page">
-  <div class="admin-app">
-    <aside class="admin-sidebar">
-      <a class="admin-brand" href="/" aria-label="LoopFlow home"><img src="assets/favicon.svg" alt=""><span>LoopFlow</span><b>ADMIN</b></a>
-      <div class="admin-sidebar-rule"></div>
-      <div class="admin-sidebar-label">Workspace</div>
-      <nav class="admin-side-nav" aria-label="Admin navigation">
-        <button type="button" class="admin-side-link" role="tab" aria-selected="true" data-admin-tab="overview"><i data-lucide="layout-dashboard"></i><span>Overview</span></button>
-        <button type="button" class="admin-side-link" role="tab" aria-selected="false" data-admin-tab="rooms"><i data-lucide="door-open"></i><span>Room logs</span></button>
-      </nav>
-      <div class="admin-sidebar-bottom">
-        <div class="admin-private"><i data-lucide="lock-keyhole"></i><span>Private workspace</span></div>
-        <button class="admin-side-link admin-theme-link" id="theme-toggle" type="button"><i data-lucide="sun-moon"></i><span>Toggle theme</span></button>
+  <div class="admin-shell">
+    <header class="simple-home-header">
+      <a href="/" class="simple-home-brand" aria-label="LoopFlow home">
+        <img class="brand-glyph" src="assets/favicon.svg" alt="">LoopFlow
+        <span class="admin-label">Admin</span>
+      </a>
+      <div class="admin-tabs" id="admin-tabs" role="tablist" aria-label="Admin sections" hidden>
+        <button id="tab-overview" role="tab" aria-selected="true" aria-controls="overview" data-admin-tab="overview">
+          <i data-lucide="layout-grid" aria-hidden="true"></i>Overview
+        </button>
+        <button id="tab-rooms" role="tab" aria-selected="false" aria-controls="rooms" tabindex="-1" data-admin-tab="rooms">
+          <i data-lucide="door-open" aria-hidden="true"></i>Room logs
+        </button>
       </div>
-    </aside>
+      <div class="simple-home-header-actions">
+        <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Dark mode" title="Toggle dark mode">
+          <i data-lucide="sun-moon" aria-hidden="true"></i>
+        </button>
+        <details class="account" id="admin-account" hidden>
+          <summary aria-label="Account menu"><span id="admin-avatar"></span><i data-lucide="chevron-down"></i></summary>
+          <div class="popover">
+            <strong id="admin-email"></strong>
+            <a href="/"><i data-lucide="arrow-up-right"></i>Back to LoopFlow</a>
+            <button id="google-signout" type="button"><i data-lucide="log-out"></i>Sign out</button>
+          </div>
+        </details>
+      </div>
+    </header>
 
-    <main class="admin-main">
-      <header class="admin-topbar">
-        <div class="admin-mobile-brand"><img src="assets/favicon.svg" alt=""><span>LoopFlow</span><b>ADMIN</b></div>
-        <div class="admin-topbar-actions"><a href="/">Back to LoopFlow</a><span class="admin-topbar-divider"></span><span class="admin-topbar-user" id="admin-email"></span><button class="admin-signout" id="google-signout" type="button">Sign out</button></div>
-      </header>
-
-      <section class="admin-intro">
-        <div class="admin-kicker"><span></span> PRIVATE OVERVIEW</div>
-        <h1>LoopFlow control room</h1>
-        <p>Monitor retained activity and manage temporary rooms.</p>
+    <main>
+      <section class="admin-signin" id="admin-signin">
+        <div class="signin-content">
+          <svg class="signin-art" viewBox="0 0 270 100" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6">
+            <g transform="rotate(-10 74 60)">
+              <rect x="49" y="38" width="52" height="44" rx="10" fill="var(--surface)"/>
+              <path d="M49 50h52M56 44h2m3 0h2" stroke-linecap="round"/>
+            </g>
+            <g transform="rotate(10 196 41)">
+              <rect x="180" y="13" width="32" height="56" rx="8" fill="var(--surface)"/>
+              <path d="M192 20h8m-6 42h4" stroke-linecap="round"/>
+            </g>
+            <path d="M76 65C142 65 132 41 196 41" stroke-dasharray="3 4"/>
+            <circle cx="76" cy="65" r="6" fill="var(--signal)"/>
+            <circle cx="196" cy="41" r="6" fill="currentColor"/>
+            <path d="M115 21v10m-5-5h10m36 46v8m-4-4h8" stroke-linecap="round"/>
+          </svg>
+          <h1>Admin <em>sign in</em></h1>
+          <p id="admin-status" role="status">Use your authorized Google account.</p>
+          <button class="primary" id="google-signin" type="button" disabled>
+            Continue with Google <i data-lucide="arrow-right"></i>
+          </button>
+        </div>
       </section>
 
-      <section class="admin-signin" id="admin-signin" aria-live="polite">
-        <div class="admin-signin-icon"><i data-lucide="shield-check"></i></div>
-        <div><div class="admin-kicker"><span></span> AUTHORIZED ACCESS</div><h2>Admin access only</h2><p id="admin-status">Sign in with an authorized Google account to continue.</p></div>
-        <button class="admin-google-button" id="google-signin" type="button"><i data-lucide="log-in"></i><span>Continue with Google</span></button>
-      </section>
-
-      <section class="admin-dashboard" id="admin-dashboard" hidden>
-        <div class="admin-page-heading"><div><div class="admin-kicker"><span></span> FIREBASE ACTIVITY</div><h2>Platform overview</h2></div><div class="admin-live-status"><i></i> Live data</div></div>
-
-        <div class="admin-toolbar">
-          <div class="admin-periods" role="group" aria-label="Reporting period">
-            <button type="button" data-period="today" aria-pressed="true">Today</button><button type="button" data-period="week" aria-pressed="false">7 days</button><button type="button" data-period="month" aria-pressed="false">30 days</button><button type="button" data-period="year" aria-pressed="false">1 year</button>
-          </div>
-          <form class="admin-custom-range" id="admin-custom-range"><label><span>From</span><input id="admin-from" type="date" required></label><span class="admin-range-dash">—</span><label><span>To</span><input id="admin-to" type="date" required></label><button type="submit">Apply</button></form>
-          <button type="button" class="admin-refresh" id="admin-refresh" aria-label="Refresh metrics"><i data-lucide="refresh-cw"></i><span>Refresh</span></button>
-        </div>
-        <p class="admin-range" id="admin-range" aria-live="polite"></p>
-        <div class="admin-mobile-tabs" role="tablist" aria-label="Admin sections"><button type="button" role="tab" aria-selected="true" data-admin-tab="overview">Overview</button><button type="button" role="tab" aria-selected="false" data-admin-tab="rooms">Room logs</button></div>
-
-        <div class="admin-tab-panel" data-admin-panel="overview">
-          <div class="admin-metrics" id="admin-metrics" aria-live="polite">
-            <article class="admin-metric-card metric-users"><div class="admin-metric-icon"><i data-lucide="users-round"></i></div><span>Users</span><strong data-metric="users">—</strong></article>
-            <article class="admin-metric-card metric-files"><div class="admin-metric-icon"><i data-lucide="files"></i></div><span>Files transferred</span><strong data-metric="filesTransferred">—</strong></article>
-            <article class="admin-metric-card metric-messages"><div class="admin-metric-icon"><i data-lucide="messages-square"></i></div><span>Messages exchanged</span><strong data-metric="messagesExchanged">—</strong></article>
-            <article class="admin-metric-card metric-rooms"><div class="admin-metric-icon"><i data-lucide="door-open"></i></div><span>Rooms created</span><strong data-metric="roomsCreated">—</strong></article>
-          </div>
-          <div class="admin-insights" id="admin-insights" aria-live="polite"><div><span>Average room duration</span><strong data-insight="avgRoomDuration">—</strong></div><div><span>Messages per room</span><strong data-insight="messagesPerRoom">—</strong></div><div><span>Files per room</span><strong data-insight="filesPerRoom">—</strong></div><div><span>Retained file volume</span><strong data-insight="fileVolume">—</strong></div></div>
-          <p class="admin-error" id="admin-error" role="alert" hidden></p>
-          <div class="admin-analytics-grid">
-            <section class="admin-panel admin-trend-panel"><div class="admin-panel-heading"><div><span class="admin-panel-kicker">ACTIVITY OVER TIME</span><h3>Usage trend</h3></div><div class="admin-legend" aria-label="Chart legend"><span class="legend-users">Users</span><span class="legend-rooms">Rooms</span><span class="legend-messages">Messages</span><span class="legend-files">Files</span></div></div><div class="admin-chart-wrap" id="admin-trend-chart" role="img" aria-label="Usage trend chart"></div><div class="admin-chart-axis" id="admin-chart-axis"></div></section>
-            <section class="admin-panel admin-mix-panel"><div class="admin-panel-heading"><div><span class="admin-panel-kicker">SHARE OF ACTIVITY</span><h3>Activity mix</h3></div></div><div class="admin-mix" id="admin-mix"></div></section>
+      <section id="admin-dashboard" hidden>
+        <div class="report-heading">
+          <h1 id="report-title">Usage <em>overview</em></h1>
+          <div class="filters">
+            <div class="periods" role="group" aria-label="Reporting period">
+              <button type="button" data-period="today" aria-pressed="true">Today</button>
+              <button type="button" data-period="week" aria-pressed="false">7 days</button>
+              <button type="button" data-period="month" aria-pressed="false">30 days</button>
+              <button type="button" data-period="year" aria-pressed="false">1 year</button>
+            </div>
+            <details class="calendar" id="admin-calendar">
+              <summary title="Custom date range">
+                <i data-lucide="calendar-days"></i><span id="admin-range">Date range</span><i data-lucide="chevron-down"></i>
+              </summary>
+              <form class="popover" id="admin-custom-range">
+                <strong>Custom range (UTC)</strong>
+                <label>From <input id="admin-from" type="date" required></label>
+                <label>To <input id="admin-to" type="date" required></label>
+                <button type="submit" class="primary">Apply dates</button>
+              </form>
+            </details>
+            <button type="button" id="admin-refresh" title="Refresh metrics" aria-label="Refresh metrics">
+              <i data-lucide="refresh-cw"></i>
+            </button>
           </div>
         </div>
+        <p class="admin-error" id="admin-error" role="alert" hidden></p>
+        <p id="admin-feedback" role="status" hidden></p>
 
-        <div class="admin-tab-panel" data-admin-panel="rooms" hidden>
-          <section class="admin-panel admin-rooms-panel"><div class="admin-panel-heading"><div><span class="admin-panel-kicker">ROOM LOGS</span><h3>Room activity</h3></div><span class="admin-live-status"><i></i> Live data</span></div><div class="admin-table-wrap"><table><thead><tr><th>Room</th><th>Created (local)</th><th>Expires (local)</th><th>Duration</th><th>Status</th><th>Users</th><th>Owner</th><th>Manage</th></tr></thead><tbody id="admin-recent-rooms"></tbody></table></div><p class="admin-empty" id="admin-rooms-empty" hidden>No rooms were created in this period.</p><button class="admin-load-more" id="admin-load-more" type="button" hidden>Load more rooms</button></section>
-          <section class="admin-panel admin-management-panel" id="admin-management-panel" hidden><div class="admin-panel-heading"><div><span class="admin-panel-kicker">ROOM MANAGEMENT</span><h3>Selected room</h3></div><span class="admin-management-status" id="admin-management-status"></span></div><div class="admin-selected-room" id="admin-selected-room"></div></section>
-        </div>
+        <section id="overview" role="tabpanel" aria-labelledby="tab-overview" data-admin-panel="overview">
+          <div id="admin-metrics" role="group" aria-label="Choose a metric to chart">
+            <button type="button" data-series="users" aria-pressed="true" aria-controls="trend">
+              <span><i data-lucide="users-round"></i>Users</span>
+              <strong data-metric="users">—</strong>
+            </button>
+            <button type="button" data-series="rooms" aria-pressed="false" aria-controls="trend">
+              <span><i data-lucide="door-open"></i>Rooms created</span>
+              <strong data-metric="roomsCreated">—</strong>
+            </button>
+            <button type="button" data-series="messages" aria-pressed="false" aria-controls="trend">
+              <span><i data-lucide="message-square"></i>Messages</span>
+              <strong data-metric="messagesExchanged">—</strong>
+            </button>
+            <button type="button" data-series="files" aria-pressed="false" aria-controls="trend">
+              <span><i data-lucide="files"></i>Files transferred</span>
+              <strong data-metric="filesTransferred">—</strong>
+            </button>
+          </div>
+          <div class="analytics">
+            <section class="panel" id="trend">
+              <div class="panel-heading">
+                <h2 id="trend-title">Users over time</h2>
+                <span id="trend-unit"></span>
+              </div>
+              <div id="admin-trend-chart"></div>
+            </section>
+            <section class="panel mix-panel">
+              <h2>Activity mix</h2>
+              <div id="admin-mix"></div>
+            </section>
+          </div>
+          <dl id="admin-insights">
+            <div><dt>Avg. room duration</dt><dd data-insight="avgRoomDuration">—</dd></div>
+            <div><dt>Messages per room</dt><dd data-insight="messagesPerRoom">—</dd></div>
+            <div><dt>Files per room</dt><dd data-insight="filesPerRoom">—</dd></div>
+            <div><dt>File volume</dt><dd data-insight="fileVolume">—</dd></div>
+          </dl>
+        </section>
+
+        <section id="rooms" role="tabpanel" aria-labelledby="tab-rooms" data-admin-panel="rooms" hidden>
+          <div class="panel room-list">
+            <div class="room-tools">
+              <label class="room-search">
+                <i data-lucide="search"></i>
+                <input id="room-search" type="search" placeholder="Search room ID" aria-label="Search room ID" autocomplete="off">
+              </label>
+              <select id="room-filter" aria-label="Room status">
+                <option value="">All statuses</option>
+                <option value="active">Active</option>
+                <option value="deleted">Deleted</option>
+              </select>
+              <span id="room-zone"></span>
+            </div>
+            <table>
+              <thead>
+                <tr>
+                  <th>Room</th><th>Status</th><th>Created</th><th>Expires</th>
+                  <th>Duration</th><th>Users</th><th>Owner</th><th aria-label="Details"></th>
+                </tr>
+              </thead>
+              <tbody id="admin-recent-rooms"></tbody>
+            </table>
+            <p class="empty" id="admin-rooms-empty" hidden></p>
+            <div class="room-footer">
+              <span id="room-count" role="status"></span>
+              <button id="admin-load-more" type="button" hidden>Load more rooms <i data-lucide="chevron-down"></i></button>
+            </div>
+          </div>
+        </section>
       </section>
     </main>
   </div>
+  <dialog id="admin-management-panel" aria-labelledby="room-title">
+    <div class="panel-heading">
+      <h2 id="room-title">Room details</h2>
+      <button id="room-close" type="button" aria-label="Close room details" autofocus><i data-lucide="x"></i></button>
+    </div>
+    <dl id="admin-selected-room"></dl>
+    <p id="admin-management-status" role="status"></p>
+    <div class="manage-actions">
+      <button type="button" data-manage="expire">Expire room</button>
+      <button type="button" class="danger" data-manage="delete">Delete retained data</button>
+    </div>
+  </dialog>
   <script type="module" src="js/admin.js"></script>
 </body>
 </html>
