@@ -5341,7 +5341,34 @@ body.simple-home .simple-home-actions .simple-join-button:hover > svg {
 .guide-code { font-size: 24px; font-weight: 700; letter-spacing: .04em; gap: 16px; }
 .guide-code svg { width: 58px; height: 58px; }
 .guide-code small { display: block; font-size: 11px; font-weight: 500; color: var(--copy); letter-spacing: 0; }
-.about-guide, .about-faq {
+.about-features ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  gap: 36px 40px;
+  padding: 0;
+  margin: 34px 0 0;
+  list-style: none;
+}
+.about-features li {
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
+  gap: 6px 16px;
+}
+.about-features li > :first-child {
+  grid-row: span 2;
+  width: 42px;
+  height: 42px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface-2);
+}
+.about-features h3 { margin: 0; font-size: 18px; letter-spacing: -.035em; }
+@media (max-width: 680px) {
+  .about-features ul { gap: 24px; margin-top: 26px; }
+}
+.about-guide, .about-features, .about-faq {
   border-top: 1px solid var(--line);
   padding: clamp(44px, 5vw, 72px) 0;
   scroll-margin-top: 20px;
