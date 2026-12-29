@@ -28,7 +28,6 @@
     <section class="admin-intro">
       <div class="admin-eyebrow"><i data-lucide="chart-no-axes-combined"></i> PRIVATE OVERVIEW</div>
       <h1>Usage at a glance.</h1>
-      <p>See how LoopFlow is being used across Firebase rooms.</p>
     </section>
 
     <section class="admin-signin" id="admin-signin" aria-live="polite">
@@ -70,19 +69,19 @@
       <div class="admin-metrics" id="admin-metrics" aria-live="polite">
         <article class="admin-metric-card">
           <div class="admin-metric-icon"><i data-lucide="users-round"></i></div>
-          <span>Users</span><strong data-metric="users">—</strong><small>Distinct room owners and users first seen</small>
+          <span>Users</span><strong data-metric="users">—</strong>
         </article>
         <article class="admin-metric-card">
           <div class="admin-metric-icon"><i data-lucide="files"></i></div>
-          <span>Files transferred</span><strong data-metric="filesTransferred">—</strong><small>File records still in Firebase</small>
+          <span>Files transferred</span><strong data-metric="filesTransferred">—</strong>
         </article>
         <article class="admin-metric-card">
           <div class="admin-metric-icon"><i data-lucide="messages-square"></i></div>
-          <span>Messages exchanged</span><strong data-metric="messagesExchanged">—</strong><small>Text messages still in Firebase</small>
+          <span>Messages exchanged</span><strong data-metric="messagesExchanged">—</strong>
         </article>
         <article class="admin-metric-card">
           <div class="admin-metric-icon"><i data-lucide="door-open"></i></div>
-          <span>Rooms created</span><strong data-metric="roomsCreated">—</strong><small>Room records still in Firebase</small>
+          <span>Rooms created</span><strong data-metric="roomsCreated">—</strong>
         </article>
       </div>
       <div class="admin-insights" id="admin-insights" aria-live="polite">
@@ -105,7 +104,6 @@
         <section class="admin-panel admin-mix-panel">
           <div class="admin-panel-heading"><div><span class="admin-panel-kicker">SHARE OF ACTIVITY</span><h3>Activity mix</h3></div></div>
           <div class="admin-mix" id="admin-mix"></div>
-          <p class="admin-panel-footnote">Based on records currently retained in Firestore.</p>
         </section>
       </div>
 
@@ -118,10 +116,9 @@
 
       <section class="admin-panel admin-management-panel">
         <div class="admin-panel-heading"><div><span class="admin-panel-kicker">DATA MANAGEMENT</span><h3>Selected room</h3></div><span class="admin-management-status" id="admin-management-status">Choose a room from the log</span></div>
-        <div class="admin-selected-room" id="admin-selected-room"><div class="admin-selected-placeholder"><i data-lucide="mouse-pointer-click"></i><span>Select a room to inspect its metadata or manage retained data.</span></div></div>
+        <div class="admin-selected-room" id="admin-selected-room"><div class="admin-selected-placeholder"><i data-lucide="mouse-pointer-click"></i><span>Select a room</span></div></div>
       </section>
 
-      <p class="admin-data-note">Counts use records still present in Firestore and UTC calendar days. Users combine owners of retained rooms with anonymous accounts first seen by the tracker. Deleted activity and past visitors not represented in retained records cannot be counted.</p>
     </section>
   </main>
   <script type="module" src="js/admin.js"></script>
