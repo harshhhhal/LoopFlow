@@ -5146,6 +5146,32 @@ body.simple-home .simple-home-actions .simple-join-button:hover > svg {
 .simple-home-header-actions .simple-home-about-link:focus-visible,
 .simple-home-header-actions .simple-home-about-link.is-current { color: var(--ink); }
 
+/* Device illustration in the home page instructions */
+.home-transfer {
+  display: block;
+  width: min(100%, 232px);
+  height: auto;
+  margin-top: 20px;
+  color: var(--ink);
+}
+.simple-home-help .home-transfer + ol { margin-top: 14px; }
+@keyframes file-drift {
+  0%, 100% { transform: translate(-3px, 0); }
+  50% { transform: translate(3px, -3px); }
+}
+@keyframes file-trail {
+  to { stroke-dashoffset: -8; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .home-document { animation: file-drift 4s ease-in-out infinite; }
+  .home-trail { animation: file-trail 1.5s linear infinite; }
+}
+@media (max-width: 760px) {
+  .simple-home-help { position: relative; }
+  .home-transfer { position: absolute; right: 0; top: -9px; width: min(43%, 142px); margin: 0; }
+  .simple-home-help .home-transfer + ol { margin-top: 22px; }
+}
+
 /* About */
 .about-shell {
   width: min(1120px, calc(100% - 48px));
@@ -5154,7 +5180,8 @@ body.simple-home .simple-home-actions .simple-join-button:hover > svg {
 }
 .about-hero {
   display: grid;
-  grid-template-columns: 46% 54%;
+  grid-template-columns: minmax(0, 46%) minmax(0, 1fr);
+  gap: 4%;
   align-items: center;
   padding: clamp(50px, 6vw, 82px) 0;
 }
@@ -5172,11 +5199,11 @@ body.simple-home .simple-home-actions .simple-join-button:hover > svg {
   width: 9px;
   height: 9px;
   border-radius: 50%;
-  background: #df791f;
+  background: var(--ink);
 }
 .about-copy h1 {
   margin: 23px 0;
-  font: 400 clamp(44px, 6.55vw, 82px)/1.06 var(--font-main);
+  font: 400 clamp(44px, 6.25vw, 78px)/1.06 var(--font-main);
   letter-spacing: -.075em;
 }
 .about-copy em { font-family: var(--font-editorial); letter-spacing: -.055em; }
@@ -5193,7 +5220,120 @@ body.simple-home .simple-home-actions .simple-join-button:hover > svg {
 }
 .about-actions svg { width: 17px; height: 17px; }
 .about-cta { padding: 0 19px; background: var(--ink); color: var(--bg); border-radius: 12px; }
-.about-scene { display: block; width: 100%; height: auto; }
+/* About page previews use sample data only. */
+.room-tour {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font-size: 13px;
+}
+.room-tour legend {
+  padding: 0;
+  margin-bottom: 12px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.tour-switch {
+  display: grid;
+  grid-template-columns: .8fr 1fr 1.25fr 1.1fr;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  background: var(--surface-3);
+}
+.tour-switch label {
+  position: relative;
+  display: grid;
+  min-height: 40px;
+  place-items: center;
+  font-weight: 600;
+  border-radius: 9px;
+  cursor: pointer;
+}
+.tour-switch input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.tour-switch label:has(:checked), .tour-action, .guide-times strong, .tour-out {
+  background: var(--ink);
+  color: var(--bg);
+}
+.tour-switch label:has(:focus-visible) { outline: 2px solid var(--ink); outline-offset: 2px; }
+.tour-window {
+  margin-top: 12px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  overflow: hidden;
+  background: var(--surface);
+  box-shadow: var(--shadow-md);
+}
+.room-tour svg, .guide-example svg { width: 17px; height: 17px; flex: none; }
+.tour-bar, .tour-bar span, .tour-file, .tour-compose, .tour-picker span,
+.tour-action, .tour-code, .guide-example > span, .tour-controls span, .tour-bubble {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.tour-bar { padding: 16px 20px; border-bottom: 1px solid var(--line); }
+.tour-bar b { margin-right: auto; font-variant-numeric: tabular-nums; }
+.tour-bar span { font-size: 12px; gap: 5px; }
+.tour-panels { display: grid; grid-template-columns: minmax(0, 1fr); }
+.tour-panels figure {
+  grid-area: 1 / 1;
+  margin: 0;
+  visibility: hidden;
+  opacity: 0;
+  background: var(--surface-2);
+}
+.room-tour:has([value="chat"]:checked) .tour-chat,
+.room-tour:has([value="upload"]:checked) .tour-upload,
+.room-tour:has([value="files"]:checked) .tour-files,
+.room-tour:has([value="info"]:checked) .tour-info {
+  opacity: 1;
+  visibility: visible;
+  z-index: 1;
+}
+.tour-screen {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 254px;
+  padding: 18px 20px;
+  background: var(--surface);
+}
+.tour-panels figcaption {
+  padding: 15px 20px;
+  border-top: 1px solid var(--line);
+  color: var(--copy);
+  line-height: 1.6;
+}
+.tour-bubble { width: fit-content; border-radius: 13px 13px 13px 3px; padding: 9px 13px; }
+.tour-bubble:first-child { background: var(--surface-3); }
+.tour-out { align-self: flex-end; border-radius: 13px 13px 3px; }
+.tour-file, .tour-compose, .tour-picker, .tour-controls span, .guide-times {
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  border-radius: 12px;
+}
+.tour-file { padding: 9px 13px; gap: 12px; }
+.tour-file b { margin-right: auto; }
+.tour-ticket { width: min(228px, 95%); }
+.tour-file svg:first-child { width: 23px; height: 23px; }
+.room-tour small, .guide-example small { display: block; font-size: 11px; font-weight: 500; color: var(--copy); letter-spacing: 0; }
+.tour-compose { padding: 7px 8px 7px 12px; color: var(--copy); font-size: 12px; }
+.tour-compose svg:last-child { margin-left: auto; width: 29px; height: 29px; padding: 6px; border-radius: 8px; background: var(--ink); color: var(--bg); }
+.tour-picker { align-self: flex-start; padding: 4px; box-shadow: var(--shadow-sm); }
+.tour-picker span { padding: 5px 12px; }
+.tour-picker span:last-child { background: var(--surface-3); border-radius: 7px; }
+.tour-progress { border-radius: 4px; background: var(--surface-3); overflow: hidden; }
+.tour-progress::before { content: ""; display: block; width: 75%; height: 5px; background: var(--ink); transform-origin: left; }
+.tour-action { padding: 10px 16px; justify-content: center; border-radius: 9px; font-weight: 600; }
+.tour-code { justify-content: center; font-size: 24px; font-weight: 700; letter-spacing: .04em; gap: 16px; }
+.tour-code svg { width: 58px; height: 58px; }
+.tour-info .tour-screen { justify-content: center; gap: 20px; }
+.tour-stats, .tour-controls, .guide-devices { display: flex; align-items: center; justify-content: center; gap: 24px; }
+.tour-controls span { padding: 8px 16px; }
+.tour-stats { text-align: center; font-size: 15px; }
+
 .about-guide, .about-faq {
   border-top: 1px solid var(--line);
   padding: clamp(44px, 5vw, 72px) 0;
@@ -5206,24 +5346,34 @@ body.simple-home .simple-home-actions .simple-join-button:hover > svg {
 }
 .about-guide ol {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 24px;
   list-style: none;
-  margin: 38px 0 0;
+  margin: 34px 0 0;
   padding: 0;
   counter-reset: step;
 }
-.about-guide li { counter-increment: step; padding-right: 3vw; }
-.about-guide li + li { padding-left: 3vw; border-left: 1px solid var(--line); }
-.about-guide li:last-child { padding-right: 0; }
-.about-guide li::before {
-  content: "0" counter(step);
+.about-guide li { counter-increment: step; }
+.about-guide h3 { margin: 22px 0 9px; font-size: 18px; letter-spacing: -.035em; }
+.about-guide h3::before { content: counter(step) ". "; }
+.guide-example {
+  min-height: 198px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 14px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: 18px;
   font-size: 13px;
-  letter-spacing: .06em;
-  font-weight: 600;
-  vertical-align: middle;
 }
-.about-guide svg { margin-left: 12px; vertical-align: middle; width: 22px; }
-.about-guide h3 { margin: 20px 0 7px; font-size: 20px; letter-spacing: -.04em; }
+.guide-times { display: flex; align-items: center; padding: 3px; font-size: clamp(10px, 1vw, 12px); background: var(--surface); }
+.guide-times > * { padding: 7px .55vw; border-radius: 8px; }
+.guide-devices svg { width: 53px; height: 53px; stroke-width: 1.4; }
+.guide-devices svg:nth-child(2) { width: 24px; }
+.guide-example > span { font-weight: 600; }
 .about-faq { display: grid; grid-template-columns: 40% 1fr; gap: 32px; }
 .about-faq details { border-bottom: 1px solid var(--line); }
 .about-faq summary {
@@ -5254,15 +5404,21 @@ body.simple-home .simple-home-actions .simple-join-button:hover > svg {
   .about-hero { grid-template-columns: 1fr; gap: 26px; }
   .about-copy h1 { font-size: clamp(43px, 12vw, 72px); }
   .about-shell .about-copy p { max-width: 540px; font-size: 16px; }
-  .about-scene { max-width: 480px; margin: auto; }
-  .about-guide ol, .about-faq { grid-template-columns: 1fr; gap: 24px; }
-  .about-guide li, .about-guide li + li { padding: 0 0 0 55px; border: 0; position: relative; }
-  .about-guide li::before { position: absolute; top: 5px; left: 3px; }
-  .about-guide svg { position: absolute; top: 34px; left: 0; margin: 0; }
-  .about-guide h3 { margin-top: 0; }
+  .room-tour { width: 100%; }
+  .about-guide ol, .about-faq { grid-template-columns: 1fr; gap: 30px; }
+  .guide-times { font-size: 12px; }
+  .guide-times > * { padding-inline: 8px; }
 }
 @media (max-width: 480px) {
   .about-shell { width: calc(100% - 36px); }
+  .tour-switch label { font-size: 11px; }
+  .tour-bar, .tour-screen, .tour-panels figcaption { padding: 13px; }
+  .tour-bar { flex-wrap: wrap; gap: 6px; font-size: 12px; }
+  .tour-bar span { font-size: 11px; }
+  .tour-bar svg { width: 13px; }
+  .tour-screen { min-height: 246px; }
+  .tour-compose { gap: 7px; font-size: 11px; }
+  .guide-times > * { padding-inline: 6px; }
   .about-actions { gap: 8px 16px; }
   .about-actions a { font-size: 13px; gap: 6px; }
   .about-cta { padding: 0 13px; }
@@ -5271,19 +5427,19 @@ body.simple-home .simple-home-actions .simple-join-button:hover > svg {
   from { opacity: 0; transform: translateY(12px); }
   to { opacity: 1; transform: translateY(0); }
 }
-@keyframes about-glide {
-  0%, 100% { transform: translate(0, 0); }
-  50% { transform: translate(6px, -7px); }
-}
-@keyframes about-route {
-  to { stroke-dashoffset: -12; }
+@keyframes about-progress {
+  from { transform: scaleX(.1); }
+  to { transform: scaleX(1); }
 }
 @media (prefers-reduced-motion: no-preference) {
   html:has(.about-page) { scroll-behavior: smooth; }
-  .about-copy, .about-scene { animation: about-arrive .6s cubic-bezier(.2,.7,.25,1) backwards; }
-  .about-scene { animation-delay: .09s; }
-  .paper-plane { animation: about-glide 4.5s ease-in-out infinite; }
-  .flight-path { animation: about-route 1.2s linear infinite; }
+  .about-copy, .room-tour { animation: about-arrive .6s cubic-bezier(.2,.7,.25,1) backwards; }
+  .room-tour { animation-delay: .09s; }
+  .tour-switch label { transition: color .2s, background-color .2s; }
+  .tour-panels figure { transition: visibility .22s, opacity .22s ease; }
+  .room-tour:has([value="upload"]:checked) .tour-progress::before {
+    animation: about-progress .95s cubic-bezier(.2,.65,.25,1) both;
+  }
   .about-actions svg, .about-faq summary::after { transition: transform .26s ease; }
   .about-actions a:hover svg { transform: translateY(3px); }
   .about-actions .about-cta:hover svg { transform: translate(2px,-2px); }

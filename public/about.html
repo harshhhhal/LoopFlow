@@ -62,82 +62,108 @@
         <div class="about-copy">
           <span class="about-label">About LoopFlow</span>
           <h1 id="about-title">Two screens.<br><em>One room.</em></h1>
-          <p>Send a photo from your phone to your laptop, or a link the other way. All you need is a browser on each device.</p>
+          <p>LoopFlow opens a temporary chat between two devices. Use it to move a link, a few photos or a whole folder from one browser to the other.</p>
           <div class="about-actions">
             <a class="about-cta" href="index.html">Open LoopFlow <i data-lucide="arrow-up-right"></i></a>
-            <a href="#how">How it works <i data-lucide="arrow-down"></i></a>
+            <a href="#how">How to connect <i data-lucide="arrow-down"></i></a>
           </div>
         </div>
 
-        <svg class="about-scene" viewBox="0 0 580 420" role="img" aria-labelledby="scene-title" xmlns="http://www.w3.org/2000/svg">
-          <title id="scene-title">A laptop and phone sharing a sunset photo in a LoopFlow room</title>
-          <defs>
-            <linearGradient id="sky" x2="0" y2="1">
-              <stop stop-color="#ffb572"/><stop offset="1" stop-color="#ffe5b5"/>
-            </linearGradient>
-            <clipPath id="crop"><rect width="220" height="136" rx="10"/></clipPath>
-            <g id="sunset" clip-path="url(#crop)">
-              <rect width="220" height="136" fill="url(#sky)"/>
-              <circle cx="144" cy="56" r="31" fill="#fff4d4"/>
-              <path fill="#e88149" d="M0 96 45 59 85 84 117 65 160 93 220 61V136H0Z"/>
-              <path fill="#9e4941" d="M0 86 28 73 70 94 94 89 114 97 184 59 220 75V136H0Z"/>
-              <path fill="#342e45" d="M0 90Q48 89 99 112T220 94V136H0Z"/>
-              <path fill="#162439" d="M0 130Q64 126 108 115T220 81V136H0Z"/>
-              <path d="M43 36q5 0 8 4 2-5 8-6m10-8q4 0 6 3 2-4 6-5" fill="none" stroke="#512e29" stroke-width="2" stroke-linecap="round"/>
-            </g>
-          </defs>
-          <circle cx="298" cy="210" r="190" fill="var(--surface-3)"/>
-          <ellipse cx="282" cy="369" rx="259" ry="13" fill="var(--line)" opacity=".6"/>
-          <path class="flight-path" d="M105 130C74 28 263 19 249 74S154 15 334 48" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-dasharray="4 8"/>
-          <g class="paper-plane">
-            <path d="m317 47 84-29-31 68-17-24-14 11-1-18Z" fill="#ffb153" stroke="#222635" stroke-width="3" stroke-linejoin="round"/>
-            <path d="m338 55 63-37-48 44-14 11Z" fill="#fff1ca" stroke="#222635" stroke-width="2.5" stroke-linejoin="round"/>
-          </g>
-          <g stroke="currentColor" stroke-width="3" stroke-linecap="round">
-            <path d="M42 84l-9-10m26 2-3-16M34 101l-15-3M518 123l13-11m-26-1 4-12m15 38 15-2"/>
-          </g>
-          <rect x="48" y="116" width="358" height="241" rx="18" fill="#202737" stroke="#101724" stroke-width="3"/>
-          <rect x="59" y="127" width="336" height="218" rx="9" fill="#fffaf1"/>
-          <circle cx="77" cy="144" r="3.5" fill="#ed8b49"/>
-          <circle cx="89" cy="144" r="3.5" fill="#e3c5a3"/>
-          <circle cx="101" cy="144" r="3.5" fill="#e3c5a3"/>
-          <text x="227" y="149" text-anchor="middle" font-size="13" font-weight="700" fill="#202737">LoopFlow</text>
-          <path d="M59 160H395" stroke="#e9decd"/>
-          <use href="#sunset" x="117" y="175"/>
-          <text x="117" y="331" font-size="13" font-weight="600" fill="#202737">sunset.jpg</text>
-          <path d="M290 326h47" stroke="#228166" stroke-linecap="round" stroke-width="5"/>
-          <path d="M16 350H438Q438 369 414 369H40Q16 369 16 350Z" fill="#687080" stroke="#101724" stroke-width="3"/>
-          <path d="M187 351h80l-6 7h-68Z" fill="#202737"/>
-          <g transform="rotate(7 455 260)">
-            <rect x="383" y="141" width="144" height="246" rx="25" fill="#202737" stroke="#101724" stroke-width="3"/>
-            <rect x="391" y="149" width="128" height="230" rx="18" fill="#fffaf1"/>
-            <rect x="432" y="155" width="46" height="7" rx="4" fill="#202737"/>
-            <text x="455" y="197" text-anchor="middle" font-size="14" font-weight="700" fill="#202737">LoopFlow</text>
-            <use href="#sunset" transform="translate(400 216) scale(.5)"/>
-            <circle cx="455" cy="319" r="16" fill="#22755c"/>
-            <path d="m448 319 5 5 9-10" fill="none" stroke="white" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-            <rect x="433" y="366" width="44" height="4" rx="2" fill="#202737"/>
-          </g>
-        </svg>
+        <fieldset class="room-tour">
+          <legend>Explore a sample room</legend>
+          <div class="tour-switch">
+            <label><input type="radio" name="preview" value="chat" checked>Chat</label>
+            <label><input type="radio" name="preview" value="upload">Uploads</label>
+            <label><input type="radio" name="preview" value="files">Shared files</label>
+            <label><input type="radio" name="preview" value="info">Room info</label>
+          </div>
+          <div class="tour-window">
+            <div class="tour-bar">
+              <b>Room 482 716</b>
+              <span><i data-lucide="clock-3"></i> 28:42</span>
+              <span><i data-lucide="monitor-smartphone"></i> 2 connected</span>
+            </div>
+            <div class="tour-panels">
+              <figure class="tour-chat">
+                <div class="tour-screen" aria-hidden="true">
+                  <div class="tour-bubble">Train leaves at 8:15</div>
+                  <div class="tour-bubble tour-out"><i data-lucide="link-2"></i> <u>maps.app.goo.gl/station</u></div>
+                  <div class="tour-file tour-ticket">
+                    <i data-lucide="file-text"></i><b>Tickets.pdf<small>248 KB</small></b><i data-lucide="download"></i>
+                  </div>
+                  <div class="tour-compose"><i data-lucide="link-2"></i><i data-lucide="clipboard-paste"></i>Write a message&hellip;<i data-lucide="arrow-up"></i></div>
+                </div>
+                <figcaption>Paste a link or send a message. On your other device, tap the link to open it or tap a message to copy the text.</figcaption>
+              </figure>
+
+              <figure class="tour-upload">
+                <div class="tour-screen" aria-hidden="true">
+                  <div class="tour-file">
+                    <i data-lucide="folder"></i><b>Trip photos<small>6 of 8 files</small></b>75% <i data-lucide="x"></i>
+                  </div>
+                  <div class="tour-progress"></div>
+                  <div class="tour-picker">
+                    <span><i data-lucide="paperclip"></i>Upload files</span>
+                    <span><i data-lucide="folder-up"></i>Upload folder</span>
+                  </div>
+                  <div class="tour-compose"><i data-lucide="link-2"></i><i data-lucide="clipboard-paste"></i>Write a message&hellip;<i data-lucide="arrow-up"></i></div>
+                </div>
+                <figcaption>Use the link icon beside the message box to add files or a folder. You can also drag files into chat. The bar shows how much has uploaded.</figcaption>
+              </figure>
+
+              <figure class="tour-files">
+                <div class="tour-screen" aria-hidden="true">
+                  <b>Shared files</b>
+                  <div class="tour-file"><i data-lucide="file-text"></i><b>Tickets.pdf<small>248 KB</small></b><i data-lucide="download"></i></div>
+                  <div class="tour-file"><i data-lucide="image"></i><b>Station map.png<small>1.2 MB</small></b><i data-lucide="download"></i></div>
+                  <div class="tour-action"><i data-lucide="archive-download"></i>Download all as ZIP</div>
+                </div>
+                <figcaption>Open Shared Files in the sidebar, or under Room info on a phone. Pick a file to save it, or download everything in one ZIP.</figcaption>
+              </figure>
+
+              <figure class="tour-info">
+                <div class="tour-screen" aria-hidden="true">
+                  <div class="tour-code"><i data-lucide="qr-code"></i><div><small>Room code</small>482 716</div></div>
+                  <div class="tour-stats">
+                    <b><small>Devices</small>2 connected</b>
+                    <b><small>Expires in</small>28:42</b>
+                  </div>
+                  <div class="tour-controls"><span><i data-lucide="eraser"></i>Clear</span><span><i data-lucide="x"></i>Leave</span></div>
+                </div>
+                <figcaption>Check how much time is left. If you created the room, Clear removes the messages and files. Leave closes the room for both devices.</figcaption>
+              </figure>
+            </div>
+          </div>
+        </fieldset>
       </section>
 
       <section id="how" class="about-guide" aria-labelledby="guide-title">
-        <h2 id="guide-title">How it works</h2>
+        <h2 id="guide-title">How to connect your devices</h2>
         <ol>
           <li>
-            <i data-lucide="circle-plus"></i>
+            <div class="guide-example" aria-hidden="true">
+              <b>Room duration</b>
+              <div class="guide-times"><span>10 min</span><strong>30 min</strong><span>1 hour</span><span>2 hours</span></div>
+              <div class="tour-action"><i data-lucide="plus"></i>Create room</div>
+            </div>
             <h3>Create a room</h3>
-            <p>On one device, select <strong>Create a room</strong>. Choose how long you need, from 10 minutes to 2 hours.</p>
+            <p>Open LoopFlow on one device. Choose <strong>Create a room</strong> and pick how long it should stay open.</p>
           </li>
           <li>
-            <i data-lucide="scan-line"></i>
-            <h3>Join from the other device</h3>
-            <p>Scan the QR code on the first screen. You can also select <strong>Join a room</strong> and enter the 6-digit code.</p>
+            <div class="guide-example" aria-hidden="true">
+              <div class="tour-code"><i data-lucide="qr-code"></i><div><small>Room code</small>482 716</div></div>
+              <span><i data-lucide="scan-line"></i>Scan QR code</span>
+            </div>
+            <h3>Join on the second device</h3>
+            <p>Scan the QR code on the first screen. Or open LoopFlow, choose <strong>Join a room</strong> and type in the 6-digit code.</p>
           </li>
           <li>
-            <i data-lucide="arrow-left-right"></i>
-            <h3>Send a message or file</h3>
-            <p>Send text, links, files, or folders from either device. They show up on both screens.</p>
+            <div class="guide-example" aria-hidden="true">
+              <div class="guide-devices"><i data-lucide="laptop"></i><i data-lucide="arrow-left-right"></i><i data-lucide="smartphone"></i></div>
+              <span><i data-lucide="check-check"></i>2 connected</span>
+            </div>
+            <h3>Share from either screen</h3>
+            <p>Once both devices are connected, send a message or attach a file. It appears in the same chat on both screens.</p>
           </li>
         </ol>
       </section>
@@ -154,8 +180,8 @@
             <p>Up to 50 MiB per file. If you upload a folder, the limit applies to each file inside it.</p>
           </details>
           <details>
-            <summary>Can I save all the files at once?</summary>
-            <p>Yes. Under <strong>Shared Files</strong>, select <strong>Download all as ZIP</strong>.</p>
+            <summary>Can I paste text from my clipboard?</summary>
+            <p>Tap the clipboard icon next to the message box. You can edit the text before you send it.</p>
           </details>
           <details>
             <summary>Who can join my room?</summary>
