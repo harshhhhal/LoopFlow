@@ -359,7 +359,7 @@ async function manageRoom(action) {
   roomStatus.textContent = expire ? 'Expiring room…' : 'Deleting data…';
   try {
     if (expire) {
-      await updateDoc(doc(firestoreDb, 'rooms', room.id), { status: 'deleted', activeUsers: 0 });
+      await updateDoc(doc(firestoreDb, 'rooms', room.id), { status: 'expired', activeUsers: 0 });
     } else {
       await deleteRoomData(room);
     }

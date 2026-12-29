@@ -1,6 +1,9 @@
+export const MAX_FILE_SIZE = 50 * 1024 * 1024;
+export const FILE_LIMIT_MESSAGE = 'Each file can be up to 50 MiB.';
+
 export function formatBytes(bytes) {
   if (!bytes) return '0 B';
-  const units = ['B', 'KB', 'MB', 'GB'];
+  const units = ['B', 'KiB', 'MiB', 'GiB'];
   const index = Math.floor(Math.log(bytes) / Math.log(1024));
   return `${(bytes / 1024 ** index).toFixed(index ? 1 : 0)} ${units[index]}`;
 }
@@ -63,10 +66,20 @@ export function dataUrlToBlob(dataUrl, fallbackMime = 'application/octet-stream'
 
 export function formatMessageText(content = '') {
   if (!content) return '';
-  const escaped = String(content).replace(/[&<>'"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' })[c]);
-  const urlRegex = /(https?:\/\/[^\s<]+|www\.[^\s<]+)/gi;
-  return escaped.replace(urlRegex, match => {
-    const href = match.startsWith('www.') ? `http://${match}` : match;
-    return `<a href="${href}" class="chat-message-link" target="_blank" rel="noopener noreferrer" title="Open link in new tab">${match} <i data-lucide="external-link" class="link-icon"></i></a>`;
-  });
+  const escape = value => value.replace(/[&<>'"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' })[c]);
+  const links = /(?:https?:\/\/|www\.)[^\s<>"']+/gi;
+  let output = '';
+  let cursor = 0;
+  for (const match of String(content).matchAll(links)) {
+    let url = match[0].replace(/[.,!?;:]+$/, '');
+    const pairs = { ')': '(', ']': '[', '}': '{' };
+    while (pairs[url.at(-1)] && url.split(url.at(-1)).length > url.split(pairs[url.at(-1)]).length) {
+      url = url.slice(0, -1).replace(/[.,!?;:]+$/, '');
+    }
+    const href = /^www\./i.test(url) ? 'https://' + url : url;
+    output += escape(content.slice(cursor, match.index));
+    output += `<a href="${escape(href)}" class="chat-message-link" target="_blank" rel="noopener noreferrer" title="Open link in new tab">${escape(url)} <i data-lucide="external-link" class="link-icon"></i></a>`;
+    cursor = match.index + url.length;
+  }
+  return output + escape(content.slice(cursor));
 }

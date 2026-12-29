@@ -112,6 +112,9 @@ export async function connectDirectRoom(roomId, isHost, { onStatus = () => {}, o
   directConnectionCleanup = stopSignals;
   activeConnection = {
     peer,
+    sendRoomCleared() {
+      if (channel?.readyState === 'open') channel.send(encode({ type: 'room-cleared' }));
+    },
     sendText(content) {
       if (channel?.readyState !== 'open') return false;
       channel.send(encode({ type: 'text', content }));
@@ -140,6 +143,10 @@ export async function connectDirectRoom(roomId, isHost, { onStatus = () => {}, o
   }
   onStatus({ state: 'connecting', label: 'Negotiating direct link' });
   return activeConnection;
+}
+
+export function sendRoomCleared() {
+  activeConnection?.sendRoomCleared();
 }
 
 export function sendDirectText(content) {

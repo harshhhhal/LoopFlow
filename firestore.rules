@@ -46,7 +46,14 @@ service cloud.firestore {
 
       allow read: if signedIn();
 
+      allow update: if isAdmin()
+        && resource.data.status == 'active'
+        && request.resource.data.status == 'expired'
+        && request.resource.data.activeUsers == 0
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'activeUsers']);
+
       allow update: if signedIn()
+        && resource.data.status == 'active'
         && request.resource.data.diff(resource.data).affectedKeys()
           .hasOnly(['devices', 'activeUsers', 'status'])
         && (

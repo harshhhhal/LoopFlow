@@ -36,7 +36,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Prata&display=swap"
     rel="stylesheet">
   <script>(() => { if (localStorage.getItem('loopflow_theme') === 'dark') document.documentElement.classList.add('dark'); })();</script>
-  <link rel="stylesheet" href="css/styles.css?v=20261007-download-progress">
+  <link rel="stylesheet" href="css/styles.css?v=5">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
   <script src="https://unpkg.com/lucide@latest"></script>
 </head>
@@ -48,23 +48,24 @@
   <!-- End Google Tag Manager (noscript) -->
   <div class="page-loader" id="page-loader" aria-hidden="true"><img class="loader-mark" src="assets/favicon.svg" alt=""><span
       class="loader-line"></span></div>
-  <main class="chat-app-view simple-room-app" id="chat-view">
+  <main class="chat-app-view simple-room-app" id="chat-view" inert>
     <header class="simple-room-header"><a class="simple-room-brand" href="/" aria-label="LoopFlow home"><img
           class="brand-glyph" src="assets/favicon.svg" alt=""><span>LoopFlow</span></a>
       <div class="simple-room-meta"><button class="chat-room-badge" id="chat-room-badge" type="button"
-          aria-label="Copy room code"><i data-lucide="copy"></i><b id="chat-room-code-text">000 000</b></button>
+          aria-label="Copy room code"><i data-lucide="copy"></i><b id="chat-room-code-text">—</b></button>
         <div class="chat-timer-badge"><i data-lucide="clock-3"></i><span id="chat-timer">30:00</span></div><button
           class="theme-toggle" id="chat-theme-toggle" aria-label="Toggle dark mode"><i
-            data-lucide="sun-moon"></i></button><button class="button button-ghost button-small chat-header-clear-btn" id="clear-room-btn" type="button" title="Clear room (Ctrl+D)"><i data-lucide="eraser"></i><span>Clear</span></button><button class="chat-header-leave-btn" id="chat-header-leave-btn"
+            data-lucide="sun-moon"></i></button><button class="button button-ghost button-small chat-header-clear-btn" id="clear-room-btn" hidden type="button" title="Clear room (Ctrl+D)"><i data-lucide="eraser"></i><span>Clear</span></button><button class="chat-header-leave-btn" id="chat-header-leave-btn"
           aria-label="Leave room (Ctrl+L)" title="Leave room (Ctrl+L)"><i data-lucide="x"></i><span>Leave</span></button>
       </div>
     </header>
-    <div class="chat-mobile-tabs"><button class="tab-btn active" data-tab="chat"><i data-lucide="message-square"></i>
-        Chat</button><button class="tab-btn" data-tab="info"><i data-lucide="info"></i> Room info</button></div>
+    <div class="chat-mobile-tabs" role="tablist" aria-label="Room views"><button class="tab-btn active" data-tab="chat" role="tab" id="chat-tab" aria-selected="true" aria-controls="chat-primary-column"><i data-lucide="message-square"></i>
+        Chat</button><button class="tab-btn" data-tab="info" role="tab" id="info-tab" aria-selected="false" aria-controls="chat-secondary-column" tabindex="-1"><i data-lucide="info"></i> Room info</button></div>
     <div class="chat-workspace simple-room-workspace">
-      <section class="chat-primary-column tab-content active" data-tab-content="chat">
+      <section class="chat-primary-column tab-content active" data-tab-content="chat" id="chat-primary-column">
         <div class="simple-chat-heading">
-          <div><b>Room chat</b><span>Share text, links, and files.</span></div>
+          <b>Room chat</b>
+          <div class="room-presence" role="status"><span id="chat-devices-count"></span><span id="chat-status-text">Connecting…</span></div>
         </div>
         <div class="room-messages" id="room-messages" aria-live="polite">
           <div class="message-skeletons"><span></span><span></span><span></span></div>
@@ -74,19 +75,19 @@
         <div class="drop-overlay" id="drop-overlay" hidden>
           <div class="drop-overlay-content">
             <div class="drop-icon-pulse"><i data-lucide="upload-cloud"></i></div><b>Drop files to share</b><small>Files
-              up to 50MB</small>
+              up to 50 MiB each</small>
           </div>
         </div>
-        <form class="room-composer" id="room-composer"><div class="upload-picker"><button class="composer-icon-button" id="upload-menu-toggle" type="button" aria-label="Add files or folder" title="Add files or folder" aria-expanded="false"><i data-lucide="link-2"></i></button><div class="upload-picker-menu" id="upload-picker-menu" hidden><button type="button" data-upload-choice="files"><i data-lucide="paperclip"></i><span>Upload files</span><kbd>Ctrl+U</kbd></button><button type="button" data-upload-choice="folder"><i data-lucide="folder-up"></i><span>Upload folder</span><kbd>Ctrl+U, F</kbd></button></div><input id="room-file" type="file" multiple><input id="room-folder" type="file" webkitdirectory directory multiple></div>
+        <form class="room-composer" id="room-composer"><div class="upload-picker"><button class="composer-icon-button" id="upload-menu-toggle" type="button" aria-label="Add files or folder" title="Add files or folder" aria-expanded="false"><i data-lucide="link-2"></i></button><div class="upload-picker-menu" id="upload-picker-menu" hidden><button type="button" data-upload-choice="files"><i data-lucide="paperclip"></i><span>Upload files</span><kbd>Ctrl+U</kbd></button><button type="button" data-upload-choice="folder"><i data-lucide="folder-up"></i><span>Upload folder</span><kbd>Ctrl+U, F</kbd></button></div><input id="room-file" type="file" hidden tabindex="-1" multiple><input id="room-folder" type="file" hidden tabindex="-1" webkitdirectory directory multiple></div>
           <button class="composer-icon-button" id="send-clipboard-btn" type="button" aria-label="Add clipboard text" title="Add clipboard text"><i data-lucide="clipboard-paste"></i></button><div class="composer-input-wrapper"><textarea id="room-message" rows="1" autocomplete="off"
               placeholder="Write a message…" aria-label="Message"></textarea></div><button
-            class="button button-dark composer-send" type="submit" id="send-msg-btn"><span>Send</span><i
+            class="button button-dark composer-send" type="submit" id="send-msg-btn" aria-label="Send message"><span>Send</span><i
               data-lucide="arrow-up"></i></button>
         </form>
       </section>
       <aside class="chat-secondary-column tab-content" data-tab-content="info" id="chat-secondary-column">
         <section class="simple-info-section"><span class="panel-label">ROOM CODE</span>
-          <div class="room-code-large" id="chat-sidebar-code">000 000</div><button class="copy-sidebar-btn"
+          <div class="room-code-large" id="chat-sidebar-code">—</div><button class="copy-sidebar-btn"
             id="copy-sidebar-code"><i data-lucide="copy"></i> Copy code</button>
         </section>
         <section class="simple-info-section simple-qr-section">
@@ -111,14 +112,14 @@
     </div>
   </main>
   <div class="modal-backdrop" id="room-modal" hidden>
-    <div class="room-modal" role="dialog" aria-modal="true"><button class="modal-close" id="modal-close"
+    <div class="room-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title"><button class="modal-close" id="modal-close"
         aria-label="Close modal"><i data-lucide="x"></i></button>
       <div id="modal-content"></div>
     </div>
   </div>
   <div class="toast" id="toast" role="status"></div>
-  <script type="module" src="js/app.js?v=20261007-download-progress"></script>
-  <script>window.addEventListener('load', () => { window.lucide?.createIcons(); document.querySelector('#page-loader')?.classList.add('is-done'); if ('serviceWorker' in navigator) navigator.serviceWorker.register('service-worker.js?v=4').then(registration => registration.update()).catch(() => {}); });</script>
+  <script type="module" src="js/app.js?v=5"></script>
+  <script>window.addEventListener('load', () => { window.lucide?.createIcons(); document.querySelector('#page-loader')?.classList.add('is-done'); if ('serviceWorker' in navigator) navigator.serviceWorker.register('service-worker.js?v=5').then(registration => registration.update()).catch(() => {}); });</script>
 </body>
 
 </html>

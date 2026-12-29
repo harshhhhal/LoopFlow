@@ -1,15 +1,15 @@
-export const MAX_FILE_SIZE = 50 * 1024 * 1024; // 50 MB
+export { MAX_FILE_SIZE } from './utils.js';
 
 import { db, storage, firebaseReady, ensureAnonymousUser } from './firebase.js';
 import { addDoc, collection, doc, setDoc, serverTimestamp } from 'https://www.gstatic.com/firebasejs/11.3.0/firebase-firestore.js';
 import { ref, uploadBytesResumable, getDownloadURL } from 'https://www.gstatic.com/firebasejs/11.3.0/firebase-storage.js';
-import { getMimeType } from './utils.js';
+import { MAX_FILE_SIZE, FILE_LIMIT_MESSAGE, getMimeType } from './utils.js';
 
 let isStorageWorking = null; // null = untracked, true = functional, false = unavailable
 
 export function validateFile(file) {
   if (!file) return { valid: false, message: 'Choose a file first.' };
-  if (file.size > MAX_FILE_SIZE) return { valid: false, message: 'Files must be smaller than 50 MB.' };
+  if (file.size > MAX_FILE_SIZE) return { valid: false, message: FILE_LIMIT_MESSAGE };
   return { valid: true };
 }
 
@@ -29,13 +29,13 @@ function readFileAsDataURL(file, onProgress, signal) {
     reader.onprogress = event => {
       if (signal?.aborted) return;
       if (event.lengthComputable) {
-        onProgress(Math.round((event.loaded / event.total) * 100));
+        onProgress(Math.round((event.loaded / event.total) * 90));
       }
     };
     reader.onload = () => {
       if (signal) signal.removeEventListener('abort', onAbort);
       if (signal?.aborted) return reject(new DOMException('Upload cancelled', 'AbortError'));
-      onProgress(100);
+      onProgress(90);
       resolve(reader.result);
     };
     reader.onerror = error => {
@@ -162,6 +162,7 @@ export async function uploadRoomFile(roomId, file, onProgress = () => {}, signal
       });
     }
 
+    onProgress(100);
     return { ...fileRecord, mode: 'realtime' };
   }
 
@@ -215,7 +216,7 @@ export async function uploadRoomFile(roomId, file, onProgress = () => {}, signal
             const progress = snapshot.totalBytes > 0
               ? Math.round((snapshot.bytesTransferred / snapshot.totalBytes) * 100)
               : 0;
-            onProgress(progress);
+            onProgress(Math.min(progress, 99));
           },
           error => {
             clearTimeout(progressTimer);
@@ -275,6 +276,7 @@ export async function uploadRoomFile(roomId, file, onProgress = () => {}, signal
         });
       }
 
+      onProgress(100);
       return { ...fileRecord, mode: 'cloud' };
     } catch (storageErr) {
       if (signal?.aborted || (!fallbackToChunks && (storageErr.name === 'AbortError' || (storageErr.code === 'storage/canceled' && signal?.aborted)))) {

@@ -1,0 +1,340 @@
+// Run with Node, Playwright and an installed Chrome. All requests stay in the fixture.
+const { chromium } = require('playwright');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const root = path.resolve(__dirname, '../public');
+const origin = 'https://loopflow.test';
+const viewports = [[1440,900],[1024,768],[820,1180],[768,1024],[720,700],[701,720],
+  [700,680],[600,800],[430,932],[390,844],[360,640],[320,568],[667,375],[844,390],[1024,500]];
+
+const mockCloud = `
+const wait = () => new Promise(resolve => setTimeout(resolve, 250));
+export const firebaseReady = true, db = {}, ensureAnonymousUser = async () => ({uid:'me'});
+export const createRoom = async () => { await wait(); return {mode:'firebase'}; };
+export const makeRoomCode = () => '123456';
+export const joinRoom = async code => { await wait(); if (code === '999999') throw Error('Room missing'); };
+export const deleteRoom = async () => {}, leaveRoomPresence = async () => {};
+export const connectDirectRoom = async () => {}, closeDirectRoom = () => {}, sendRoomCleared = () => {};
+export const watchRoom = (code, cb) => {
+  window.presence = cb;
+  cb({status:'active',activeUsers:1,expiresAt: Date.now()+600000});
+  return () => {};
+};
+export const query = q => q, collection = (...args) => args.at(-1), orderBy = () => {}, serverTimestamp = Date.now;
+export const onSnapshot = (name, cb) => {
+  window[name] = rows => cb({docs:rows.map((row,i) => ({id:String(i), data:()=>row}))});
+  window[name]([]);
+  return () => {};
+};
+export const addDoc = async (name, value) => {
+  await wait();
+  if (window.failSend) throw Error('Send failed');
+  window.messages([value]);
+};
+export const uploadRoomFile = (id,file,progress,signal) => new Promise((resolve,reject) => {
+  progress(100);
+  signal.addEventListener('abort', () => reject(new DOMException('Canceled','AbortError')));
+});
+`;
+const icons = `window.lucide = {createIcons() {
+  for (const icon of document.querySelectorAll('i[data-lucide]')) {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg','svg');
+    svg.setAttribute('width','24'); svg.setAttribute('height','24');
+    svg.setAttribute('class', icon.className);
+    icon.replaceWith(svg);
+  }
+}};`;
+const file = {fileName:'sample.pdf',fileSize:3,fileURL:'data:application/pdf;base64,QUJD',fileType:'application/pdf'};
+const files = Array.from({length:14}, (_,i)=>({...file,fileName:'sample-'+i+'.pdf',filePath:i?'':'folder/file.pdf'}));
+
+async function run(browser) {
+  const page = await browser.newPage({serviceWorkers:'block'});
+  page.setDefaultTimeout(4000);
+  const errors = [];
+  let offline = false;
+  page.on('pageerror', e => { errors.push(e.message); console.error(e); });
+  await page.route('**/*', route => {
+    const url = new URL(route.request().url());
+    const js = body => route.fulfill({body,contentType:'application/javascript'});
+    if (url.origin === 'https://unpkg.com') return js(icons);
+    if (url.origin !== origin) return route.abort();
+    if (url.pathname === '/js/cloud.js' && !url.search) return offline ? route.abort() : js(mockCloud);
+    const name = url.pathname === '/' ? 'index.html' : url.pathname.slice(1);
+    const local = path.resolve(root, name.includes('.') ? name : name+'.html');
+    if (!local.startsWith(root+path.sep) || !fs.existsSync(local)) return route.abort();
+    return route.fulfill({path:local});
+  });
+  const wait = (ms=350) => page.waitForTimeout(ms);
+  const go = async (p='/') => { await page.goto(origin+p); await wait(400); };
+  const size = async (width,height) => { await page.setViewportSize({width,height}); await wait(60); };
+  const click = selector => page.locator(selector).first().click();
+  const key = k => page.keyboard.press(k);
+  const visible = s => page.isVisible(s);
+  const focus = () => page.evaluate(()=>document.activeElement.id);
+  const room = '/chat?room=123456&creator=1';
+  await go();
+  await size(320,568);
+  assert.equal(await page.locator('.simple-home-main').evaluate(n=>getComputedStyle(n).display),'grid');
+  await click('[data-action=create]');
+  assert.equal(await page.locator(':focus').getAttribute('data-duration'),'30');
+  await click('[data-duration="120"]');
+  await size(1280,800);
+  assert.equal(await page.locator('[aria-pressed=true][data-duration]').getAttribute('data-duration'),'120');
+  await click('#create-room-confirm');
+  await key('Escape');
+  await click('[data-action=join]');
+  await wait();
+  assert(await visible('#join-code'));
+  await page.evaluate(()=>delete window.BarcodeDetector);
+  await click('#scan-room-btn');
+  assert(!await visible('#join-scanner'));
+  await page.fill('#join-code','999 999');
+  assert.equal(await page.inputValue('#join-code'),'999999');
+  await key('Enter');
+  await wait();
+  assert.equal(await page.locator('#connect-room span').count(),2);
+  await page.fill('#join-code','123456');
+  await key('Enter');
+  await key('Escape');
+  await wait();
+  assert.equal(page.url(),origin+'/');
+  assert.equal(await page.locator(':focus').getAttribute('data-action'),'join');
+  await click('[data-action=create]');
+  await click('#create-room-confirm');
+  await page.waitForSelector('#waiting-expiry');
+  await page.evaluate(()=>window.presence(null));
+  assert(!await visible('#room-modal'));
+  await click('[data-action=join]');
+  const lanLink = 'http://192.168.1.2:3847/chat?room=123456&mode=lan';
+  await page.route(lanLink, route => route.fulfill({body:'Simulated LAN destination'}));
+  await page.evaluate(link => {
+    const video = document.querySelector('#join-qr-video');
+    Object.defineProperty(video, 'readyState', {value:4});
+    video.play = async () => {};
+    Object.defineProperty(navigator, 'mediaDevices', {value:{getUserMedia:async () => new MediaStream()}});
+    window.BarcodeDetector = class { async detect() { return [{rawValue:link}]; } };
+  }, lanLink);
+  await click('#scan-room-btn');
+  await page.waitForSelector('#qr-room-join');
+  assert((await page.innerText('.qr-room-found')).includes(new URL(lanLink).origin));
+  assert.equal(page.url(),origin+'/');
+  await click('#qr-room-join');
+  await page.waitForURL(lanLink);
+  console.log('Room entry, resize, scanner fallback, simulated LAN QR, focus, pending operations and closure passed');
+  await go(room);
+  await page.waitForFunction(()=>typeof window.files === 'function');
+  await page.evaluate(data=>window.files(data), files);
+  for (const [width,height] of viewports) {
+    await size(width,height);
+    const compact = width<=768;
+    assert.equal(await visible('.chat-mobile-tabs'),compact);
+    if (compact) await click('#chat-tab');
+    await page.fill('#room-message','text\n'.repeat(12));
+    const dims = await page.evaluate(()=>{
+      const rect = s=>document.querySelector(s).getBoundingClientRect();
+      return [rect('#room-messages').height,rect('#room-composer').bottom,rect('#chat-header-leave-btn').right];
+    });
+    assert(dims[0]>50 && dims[1]<=height && dims[2]<=width, 'Chat '+width+'x'+height+' '+dims);
+    if (compact) {
+      await page.focus('#chat-tab');
+      await key('ArrowRight');
+      assert.equal(await focus(),'info-tab');
+    }
+    for (const selector of ['#download-all-files-btn','#room-files > :last-child']) {
+      const item = page.locator(selector);
+      await item.scrollIntoViewIfNeeded();
+      const hit = await item.evaluate(el=>{
+        const r=el.getBoundingClientRect();
+        return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+      });
+      assert(hit, selector+' unreachable at '+width+'x'+height);
+    }
+    if (compact) await click('#chat-tab');
+  }
+  console.log('Chat, composer and scrollable downloads passed at all 15 viewports');
+  await size(390,844);
+  await click('#info-tab');
+  await page.evaluate(()=>window.messages(Array.from({length:40},(_,i)=>({content:'Message '+i}))));
+  await click('#chat-tab');
+  await wait(100);
+  assert(await page.locator('#room-messages').evaluate(n=>n.scrollTop>0));
+  for (const command of ['Control+d','Control+l']) {
+    await key(command);
+    assert.equal(await focus(),'modal-cancel-action');
+    await key('Escape');
+  }
+  await click('.simple-room-brand');
+  assert(await visible('#modal-confirm-action'));
+  await key('Escape');
+  await click('#upload-menu-toggle');
+  await key('Escape');
+  assert(!await visible('#upload-picker-menu'));
+  await key('Tab');
+  assert.equal(await focus(),'send-clipboard-btn');
+  await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{value:undefined,configurable:true}));
+  await click('#chat-room-badge');
+  assert.match(await page.innerText('#toast'),/unavailable/);
+  await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{value:{readText:async()=>'B',writeText:async()=>window.copied=true}}));
+  await page.fill('#room-message','AC');
+  await page.locator('#room-message').evaluate(n=>n.setSelectionRange(1,1));
+  await click('#send-clipboard-btn');
+  assert.equal(await page.inputValue('#room-message'),'ABC');
+  await page.evaluate(()=>window.failSend=true);
+  await click('#send-msg-btn');
+  await page.fill('#room-message','new draft');
+  await page.waitForSelector('.retry-send');
+  assert.equal(await page.inputValue('#room-message'),'new draft');
+  await page.evaluate(()=>window.failSend=false);
+  await click('.retry-send');
+  await wait();
+  assert(!await visible('.retry-send'));
+  await page.evaluate(()=>window.messages([{content:'See (https://example.com/a(b)).'}]));
+  assert.equal(await page.locator('.chat-message-link').getAttribute('href'),'https://example.com/a(b)');
+  await page.locator('.chat-message-link').evaluate(el=>{el.addEventListener('click',e=>e.preventDefault());el.click()});
+  assert(!await page.evaluate(()=>window.copied));
+  console.log('Shortcuts, clipboard, failed sends, retry, tab updates and links passed');
+  const sample = name=>({name,mimeType:'text/plain',buffer:Buffer.from('sample')});
+  await page.setInputFiles('#room-file',[sample('a.txt'),sample('b.txt')]);
+  assert.equal(await page.locator('[role=progressbar]').first().getAttribute('aria-valuenow'),'99');
+  await page.setInputFiles('#room-file',sample('other.txt'));
+  assert.match(await page.innerText('#toast'),/in progress/);
+  await click('.upload-bubble-cancel');
+  await wait();
+  assert.equal(await page.locator('.upload-bubble-cancel').count(),0);
+  await page.evaluate(()=>window.messages([{type:'uploading',status:'cancelled',senderId:'other',fileName:'test.txt'}]));
+  assert(!await visible('.room-message-own'));
+  await page.evaluate(()=>window.messages([]));
+  assert(!await visible('.upload-cancelled'));
+  await click('#info-tab');
+  await page.evaluate(()=>{
+    window.downloads=0;
+    document.addEventListener('click',e=>{
+      if(e.target.matches('a[href^="blob:"]')) {e.preventDefault();window.downloads++}
+    });
+  });
+  await click('#room-files a');
+  await page.waitForFunction(()=>window.downloads===1);
+  await page.evaluate(()=>window.messages([{content:'hello'}]));
+  await wait(1550);
+  await click('#room-files a');
+  await page.waitForFunction(()=>window.downloads===2);
+  await click('#download-all-files-btn');
+  await page.waitForFunction(()=>window.downloads===3);
+  await page.evaluate(()=>window.presence({status:'expired'}));
+  await key('Escape');
+  assert(await visible('.room-closed-notice'));
+  assert(!await visible('#chat-view'));
+  console.log('Upload cancellation, progress, repeat downloads, ZIP and expiry passed');
+  await go('/chat');
+  assert.equal(page.url(),origin+'/');
+  await go('/chat?room=123456&mode=lan');
+  assert(await visible('#retry-room'));
+  offline=true;
+  await go();
+  await click('#theme-toggle');
+  assert.equal(await page.getAttribute('#theme-toggle','aria-pressed'),'true');
+  await click('[data-action=create]');
+  await click('#create-room-confirm');
+  await wait();
+  assert.match(await page.innerText('#toast'),/Cloud rooms are unavailable/);
+  await go('/about');
+  assert.equal(await page.getAttribute('#theme-toggle','aria-pressed'),'true');
+  await click('summary');
+  assert(await visible('details[open]'));
+  await go('/admin');
+  assert.match(await page.innerText('#admin-status'),/Could not load/);
+  await page.route('https://www.gstatic.com/firebasejs/**', route => route.fulfill({
+    contentType: 'application/javascript',
+    body: `
+      const user={email:'example@example.test'}, room={status:'active',activeUsers:1,
+        createdAt:new Date(),expiresAt:new Date(Date.now()+600000),ownerId:'owner'};
+      const noop=()=>{};
+      export const initializeApp=()=>({}),getFirestore=()=>({}),getStorage=noop,getAuth=()=>({currentUser:user}),
+        GoogleAuthProvider=noop,signInAnonymously=noop,signInWithPopup=noop,signInWithRedirect=noop,signOut=noop,
+        getRedirectResult=async()=>null,onAuthStateChanged=(auth,cb)=>cb(user),
+        collection=(db,name)=>name,collectionGroup=collection,doc=noop,query=name=>name,
+        Timestamp={fromDate:noop},where=noop,runTransaction=noop,serverTimestamp=noop,deleteDoc=noop,
+        getDoc=noop,addDoc=noop,setDoc=noop,onSnapshot=noop,orderBy=noop,
+        ref=noop,uploadBytesResumable=noop,getDownloadURL=noop,
+        getDocs=async name=>({docs:name==='rooms'?[{id:'654321',data:()=>room}]:[]}),
+        updateDoc=async (ref,value)=>Object.assign(room,value);
+    `
+  }));
+  await go('/admin');
+  await click('#tab-rooms');
+  await click('[data-action=select]');
+  page.once('dialog', dialog=>dialog.accept());
+  await click('[data-manage=expire]');
+  await page.waitForSelector('.room-status.expired');
+  await page.selectOption('#room-filter','expired');
+  assert.equal(await page.locator('tbody tr').count(),1);
+  await page.selectOption('#room-filter','deleted');
+  assert.equal(await page.locator('tbody tr').count(),0);
+  // Load all real local cloud modules against the simulated SDK to check their imports.
+  assert(await page.evaluate(async () => (await import('/js/cloud.js?check')).firebaseReady));
+  assert.deepEqual(errors,[]);
+  console.log('Missing links, offline recovery, themes, About and admin fallback and expiry filters passed');
+}
+
+async function testLan(browser) {
+  process.env.LOOPFLOW_HOST = '127.0.0.1';
+  process.env.LOOPFLOW_PORT = '0';
+  const {server} = await import('../server/lan-server.js');
+  if (!server.listening) await require('node:events').once(server,'listening');
+  const url = 'http://127.0.0.1:'+server.address().port;
+  const host = await browser.newPage();
+  const guest = await browser.newPage({serviceWorkers:'block',viewport:{width:360,height:640}});
+  const errors = [];
+  try {
+    for (const page of [host,guest]) {
+      page.setDefaultTimeout(5000);
+      page.on('pageerror',e=>errors.push(e.message));
+      await page.route('**/*',route=>new URL(route.request().url()).origin===url?route.continue():route.abort());
+    }
+    const response=await host.request.post(url+'/api/rooms',{data:{lifetimeMinutes:10}});
+    const {roomId}=await response.json();
+    const chat=url+'/chat?mode=lan&room='+roomId;
+    await host.goto(chat+'&creator=1');
+    await host.waitForSelector('.room-empty');
+    await host.waitForFunction(()=>!!navigator.serviceWorker.controller);
+    await guest.goto(chat);
+    await host.waitForFunction(()=>document.querySelector('#sidebar-device-count').textContent==='2 connected');
+    await host.fill('#room-message','First message');
+    await host.click('#send-msg-btn');
+    await guest.waitForSelector('.message-bubble');
+    assert.equal(await guest.innerText('.message-bubble p'),'First message');
+    await host.reload();
+    await host.waitForSelector('.room-message-own');
+    assert.deepEqual(await host.evaluate(async () => {
+      await fetch('/api/health');
+      const cachesByName = await Promise.all((await caches.keys()).map(name=>caches.open(name)));
+      const keys = await Promise.all(cachesByName.map(cache=>cache.keys()));
+      return keys.flat().map(req=>new URL(req.url).pathname).filter(p=>p.startsWith('/api/'));
+    }), []);
+    await host.waitForFunction(()=>document.querySelector('#sidebar-device-count').textContent==='2 connected');
+    await guest.setInputFiles('#room-file',{name:'note.txt',mimeType:'text/plain',buffer:Buffer.from('hello')});
+    await host.waitForSelector('#room-files a');
+    const download=host.waitForEvent('download');
+    await host.click('#room-files a');
+    assert.equal(fs.readFileSync(await (await download).path(),'utf8'),'hello');
+    await host.click('#clear-room-btn');
+    await host.click('#modal-confirm-action');
+    await guest.waitForSelector('.room-empty');
+    await host.click('#chat-header-leave-btn');
+    await host.click('#modal-confirm-action');
+    await guest.waitForSelector('.room-closed-notice');
+    assert.deepEqual(errors,[]);
+    console.log('Two local clients passed LAN messaging, refresh, device count, upload, download, clear and close');
+  } finally {
+    await host.close();
+    await guest.close();
+    server.closeAllConnections();
+    server.close();
+  }
+}
+
+(async()=>{
+  const browser=await chromium.launch({channel:'chrome',headless:true});
+  try { await run(browser); await testLan(browser); } finally { await browser.close(); }
+})().catch(error=>{ console.error(error); process.exitCode=1; });

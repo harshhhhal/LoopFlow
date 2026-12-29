@@ -11,7 +11,7 @@ export const lanMode = roomParams.get('mode') === 'lan';
 export const lanOrigin = (lanMode || isLocalBridgePage) ? location.origin : `http://127.0.0.1:${DEFAULT_LAN_PORT}`;
 
 async function request(path, options = {}) {
-  const { signal, ...restOptions } = options;
+  const { signal = AbortSignal.timeout(12000), ...restOptions } = options;
   const response = await fetch(`${lanOrigin}${path}`, {
     ...restOptions,
     signal,
@@ -35,15 +35,6 @@ export async function localBridgeAvailable() {
 export function createLocalRoomWithExpiry(minutes = 30) { return request('/api/rooms', { method: 'POST', body: JSON.stringify({ lifetimeMinutes: minutes }) }); }
 export function joinLocalRoom(roomId, joinsRoom = true) { return request(`/api/rooms/${roomId}${joinsRoom ? '?join=1' : ''}`, { method: 'GET' }); }
 export function deleteLocalRoom(roomId) { return request(`/api/rooms/${roomId}`, { method: 'DELETE' }); }
-export function deleteLocalRoomOnPageHide(roomId) {
-  try {
-    void fetch(`${lanOrigin}/api/rooms/${roomId}`, {
-      method: 'DELETE',
-      keepalive: true,
-      headers: { 'Content-Type': 'application/json' }
-    }).catch(() => {});
-  } catch {}
-}
 export function clearLocalRoom(roomId) { return request(`/api/rooms/${roomId}/clear`, { method: 'POST', body: '{}' }); }
 export function sendLocalMessage(roomId, content, senderName, senderId, message = null) { return request(`/api/rooms/${roomId}/messages`, { method: 'POST', body: JSON.stringify({ content, senderName, senderId, message }) }); }
 export function uploadLocalFile(roomId, file, senderId, senderName, onProgress = () => {}, signal = null) {
@@ -62,13 +53,13 @@ export function uploadLocalFile(roomId, file, senderId, senderName, onProgress =
 
     reader.onprogress = event => {
       if (isAborted || signal?.aborted) return;
-      if (event.lengthComputable) onProgress(Math.round(event.loaded / event.total * 100));
+      if (event.lengthComputable) onProgress(Math.round(event.loaded / event.total * 50));
     };
     reader.onload = async () => {
       if (signal) signal.removeEventListener('abort', onAbort);
       if (isAborted || signal?.aborted) return reject(new DOMException('Upload cancelled', 'AbortError'));
       try {
-        onProgress(100);
+        onProgress(50);
         const resolvedType = getMimeType(file.name, file.type);
         const res = await request(`/api/rooms/${roomId}/files`, {
           method: 'POST',
@@ -76,6 +67,7 @@ export function uploadLocalFile(roomId, file, senderId, senderName, onProgress =
           signal
         });
         if (isAborted || signal?.aborted) return reject(new DOMException('Upload cancelled', 'AbortError'));
+        onProgress(100);
         resolve(res);
       } catch (error) {
         if (isAborted || signal?.aborted || error.name === 'AbortError') {

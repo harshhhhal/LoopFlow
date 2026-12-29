@@ -1,5 +1,5 @@
-const CACHE_NAME = 'loopflow-shell-v4';
-const SHELL = ['/', '/index.html', '/chat.html', '/css/styles.css', '/css/admin.css', '/js/app.js', '/js/admin.js', '/js/room.js', '/js/lan.js', '/js/storage.js', '/js/utils.js', '/js/firebase.js', '/js/webrtc.js', '/manifest.json', '/assets/favicon.svg'];
+const CACHE_NAME = 'loopflow-shell-v5';
+const SHELL = ['/', '/index.html', '/chat.html', '/css/styles.css', '/css/admin.css', '/js/app.js', '/js/cloud.js', '/js/admin.js', '/js/room.js', '/js/lan.js', '/js/storage.js', '/js/utils.js', '/js/firebase.js', '/js/webrtc.js', '/manifest.json', '/assets/favicon.svg'];
 const DOWNLOAD_PREFIX = '/__loopflow-download__/';
 const pendingDownloads = new Map();
 
@@ -66,6 +66,8 @@ self.addEventListener('activate', event => {
 self.addEventListener('fetch', event => {
   if (event.request.method !== 'GET' || new URL(event.request.url).origin !== location.origin) return;
   const requestUrl = new URL(event.request.url);
+  // Room snapshots, health checks and event streams must always come from the LAN server.
+  if (requestUrl.pathname.startsWith('/api/')) return;
   if (requestUrl.pathname.startsWith(DOWNLOAD_PREFIX)) {
     const downloadId = decodeURIComponent(requestUrl.pathname.slice(DOWNLOAD_PREFIX.length));
     const state = pendingDownloads.get(downloadId);

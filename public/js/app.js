@@ -1,10 +1,24 @@
-import { createRoom, joinRoom, makeRoomCode, watchRoom, deleteRoom, deleteRoomOnPageHide, leaveRoomPresence, clearRoomData } from './room.js';
-import { db, firebaseReady, ensureAnonymousUser } from './firebase.js';
-import { addDoc, collection, doc, getDoc, getDocs, onSnapshot, orderBy, query, serverTimestamp } from 'https://www.gstatic.com/firebasejs/11.3.0/firebase-firestore.js';
-import { uploadRoomFile } from './storage.js';
-import { lanMode, localBridgeAvailable, createLocalRoomWithExpiry, joinLocalRoom, deleteLocalRoom, deleteLocalRoomOnPageHide, clearLocalRoom, sendLocalMessage, uploadLocalFile, watchLocalRoom } from './lan.js';
-import { getMimeType, isImageFile, dataUrlToBlob, formatBytes, formatMessageText } from './utils.js';
-import { connectDirectRoom, closeDirectRoom, sendDirectText } from './webrtc.js';
+import { lanMode, lanOrigin, localBridgeAvailable, createLocalRoomWithExpiry, joinLocalRoom, deleteLocalRoom, clearLocalRoom, sendLocalMessage, uploadLocalFile, watchLocalRoom } from './lan.js';
+import { MAX_FILE_SIZE, FILE_LIMIT_MESSAGE, getMimeType, isImageFile, dataUrlToBlob, formatBytes, formatMessageText } from './utils.js';
+
+
+let cloud;
+async function loadCloud() {
+  if (cloud) return;
+  let timeout;
+  try {
+    const sdk = await Promise.race([
+      import('./cloud.js'),
+      new Promise((_, reject) => { timeout = setTimeout(reject, 12000); })
+    ]);
+    if (!sdk.firebaseReady) throw new Error();
+    cloud = sdk;
+  } catch {
+    throw new Error('Cloud rooms are unavailable. Check your connection and reload the page.');
+  } finally {
+    clearTimeout(timeout);
+  }
+}
 
 const modal = document.querySelector('#room-modal');
 const modalContent = document.querySelector('#modal-content');
@@ -16,6 +30,7 @@ const isChatPage = document.body.classList.contains('chat-page');
 let toastTimer;
 let deletedRoomCountdownInterval;
 let createRoomEnterTimer;
+let waitingCountdown;
 let stopMessages;
 let stopFiles;
 let stopRoomPresence;
@@ -31,6 +46,7 @@ let isDownloadingAllFiles = false;
 let directFileBuffer = null;
 let directSharedMessages = [];
 let latestRoomMessages = [];
+const failedMessages = new Map();
 let activeUploadMessage = null;
 let activeUploadMessages = [];
 let recentlyCompletedUploadPaths = new Set();
@@ -38,6 +54,7 @@ const activeDownloadProgress = new Map();
 let modalResolve = null;
 let qrScanStream = null;
 let qrScanFrame = null;
+let scanSession = 0;
 function makeClientId() {
   if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID();
   return `local-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
@@ -45,7 +62,8 @@ function makeClientId() {
 function getSenderName() {
   return /Android|iPhone|iPad/i.test(navigator.userAgent) ? 'Phone' : 'PC';
 }
-window.loopFlowUserId ||= makeClientId();
+window.loopFlowUserId ||= (lanMode && sessionStorage.getItem('loopflow_lan_id')) || makeClientId();
+if (lanMode) sessionStorage.setItem('loopflow_lan_id', window.loopFlowUserId);
 
 function chatUrl(code, creator = false) {
   const isLocalOrHtml = location.protocol === 'file:' || location.pathname.endsWith('.html');
@@ -72,20 +90,12 @@ function firebaseErrorMessage(error, fallback) {
 async function handleRoomListenerError(error, roomId, fallback) {
   if (error?.code === 'permission-denied') {
     try {
-      const roomSnapshot = await getDoc(doc(db, 'rooms', roomId));
+      const roomSnapshot = await cloud.getDoc(cloud.doc(cloud.db, 'rooms', roomId));
       const room = roomSnapshot.exists() ? roomSnapshot.data() : null;
       if (!room || room.status !== 'active' || (room.expiresAt?.toMillis && room.expiresAt.toMillis() <= Date.now())) return;
     } catch {}
   }
   if (currentRoomCode === roomId) showToast(firebaseErrorMessage(error, fallback));
-}
-
-// Initial Hero QR preview
-if (window.QRCode && document.querySelector('#hero-qr')) {
-  const qrContainer = document.querySelector('#hero-qr');
-  qrContainer.innerHTML = '';
-  new window.QRCode(qrContainer, { text: `${location.origin}${location.pathname}?room=824716`, width: 80, height: 80, colorDark: '#0f172a', colorLight: '#ffffff', correctLevel: window.QRCode.CorrectLevel.H });
-  addQrLogo(qrContainer);
 }
 
 function showToast(message) {
@@ -96,24 +106,53 @@ function showToast(message) {
   toastTimer = setTimeout(() => toast.classList.remove('show'), 2600);
 }
 
+let returnFocus;
+function focusDialog() {
+  const first = modalContent.querySelector('input, #modal-cancel-action, .is-selected, #enter-created-room, #deleted-room-home');
+  (first || modal.querySelector('#modal-close')).focus();
+}
+
+modal?.addEventListener('keydown', event => {
+  if (event.key !== 'Tab') return;
+  const targets = [...modal.querySelectorAll('input, button, a[href]')]
+    .filter(node => !node.disabled && node.getClientRects().length);
+  const first = targets[0], last = targets.at(-1);
+  if (!first) return;
+  if (event.shiftKey && document.activeElement === first || !event.shiftKey && document.activeElement === last) {
+    event.preventDefault();
+    (event.shiftKey ? last : first).focus();
+  }
+});
+
 function openModal(content) {
   if (!modal || !modalContent) return;
   if (content !== undefined) modalContent.innerHTML = content;
+  const heading = modalContent.querySelector('.modal-title');
+  if (heading) heading.id = 'modal-title';
+  if (modal.hidden) {
+    returnFocus = document.activeElement;
+    (landingView || chatView).inert = true;
+  }
   modal.hidden = false;
   window.lucide?.createIcons();
-  modalContent.querySelector('input')?.focus();
+  focusDialog();
 }
 
 function closeModal() {
+  if (modal.hidden || modal.querySelector('.room-closed-notice')) return;
   stopQrScanner();
   stopCreateRoomWatch?.();
   stopCreateRoomWatch = null;
+  clearInterval(waitingCountdown);
   clearTimeout(createRoomEnterTimer);
   createRoomEnterTimer = null;
   modal?.querySelector('.room-modal')?.classList.remove('room-create-flow');
   modal?.querySelector('.room-modal')?.classList.remove('room-closed-notice');
   if (modalContent) delete modalContent.dataset.createRoomState;
   modal.hidden = true;
+  (landingView || chatView).inert = false;
+  returnFocus?.focus({ preventScroll: true });
+  returnFocus = null;
   if (modalResolve) {
     const resolve = modalResolve;
     modalResolve = null;
@@ -128,13 +167,14 @@ function confirmInModal({ title, message, confirmLabel = 'Confirm' }) {
     modalContent.querySelector('#modal-cancel-action')?.addEventListener('click', closeModal);
     modalContent.querySelector('#modal-confirm-action')?.addEventListener('click', () => {
       modalResolve = null;
-      modal.hidden = true;
+      closeModal();
       resolve(true);
     });
   });
 }
 
 function stopQrScanner() {
+  scanSession++;
   if (qrScanFrame) cancelAnimationFrame(qrScanFrame);
   qrScanFrame = null;
   qrScanStream?.getTracks().forEach(track => track.stop());
@@ -147,18 +187,26 @@ function stopQrScanner() {
   const scanner = document.querySelector('#join-scanner');
   const scanButton = document.querySelector('#scan-room-btn');
   if (scanner) scanner.hidden = true;
+  const status = document.querySelector('#join-scanner-status');
+  if (status) status.textContent = '';
   if (scanButton) scanButton.hidden = false;
 }
 
-function scannedRoomCode(value) {
-  const rawValue = String(value || '').trim();
+function scannedRoom(value) {
+  const raw = String(value || '').trim();
+  if (/^\d{3}\s?\d{3}$/.test(raw)) return { code: raw.replace(/\s/g, '') };
   try {
-    const scannedUrl = new URL(rawValue);
-    const urlCode = scannedUrl.searchParams.get('room')?.replace(/\D/g, '').slice(0, 6);
-    if (urlCode?.length === 6) return urlCode;
-  } catch {}
-  const directCode = rawValue.replace(/\D/g, '');
-  return directCode.length === 6 ? directCode : null;
+    const url = new URL(raw);
+    const code = url.searchParams.get('room');
+    if (!/^\d{6}$/.test(code || '')) return null;
+    if (url.searchParams.get('mode') !== 'lan') return { code };
+    // Only open a LAN companion on a private IPv4 address after confirmation.
+    const local = /^(?:192\.168|10\.\d+|172\.(?:1[6-9]|2\d|3[01]))\.\d+\.\d+$/.test(url.hostname);
+    if (!local || !['http:', 'https:'].includes(url.protocol) || url.pathname !== '/chat') return null;
+    return { code, localOrigin: url.origin };
+  } catch {
+    return null;
+  }
 }
 
 async function startQrScanner() {
@@ -169,19 +217,27 @@ async function startQrScanner() {
   if (!scanner || !video || !status || !scanButton) return;
   if (!('BarcodeDetector' in window) || !navigator.mediaDevices?.getUserMedia) {
     status.textContent = 'QR scanning is not supported here. Enter the six digits below.';
-    scanner.hidden = false;
+    scanner.hidden = true;
     scanButton.hidden = true;
+    document.querySelector('#join-code')?.focus();
     return;
   }
 
   stopQrScanner();
+  const session = scanSession;
   scanner.hidden = false;
   scanButton.hidden = true;
   status.textContent = 'Allow camera access, then point it at the room QR.';
   try {
-    qrScanStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
-    video.srcObject = qrScanStream;
+    const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
+    if (session !== scanSession) {
+      stream.getTracks().forEach(track => track.stop());
+      return;
+    }
+    qrScanStream = stream;
+    video.srcObject = stream;
     await video.play();
+    if (session !== scanSession) return;
     const detector = new window.BarcodeDetector({ formats: ['qr_code'] });
     const scan = async () => {
       if (!qrScanStream || video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) {
@@ -190,20 +246,21 @@ async function startQrScanner() {
       }
       try {
         const barcodes = await detector.detect(video);
-        const code = barcodes.map(barcode => scannedRoomCode(barcode.rawValue)).find(Boolean);
-        if (code) {
+        if (session !== scanSession) return;
+        const room = barcodes.map(barcode => scannedRoom(barcode.rawValue)).find(Boolean);
+        if (room) {
           stopQrScanner();
-          openQrRoomConfirmation(code);
+          openQrRoomConfirmation(room);
           return;
         }
       } catch {}
-      qrScanFrame = requestAnimationFrame(scan);
+      if (session === scanSession) qrScanFrame = requestAnimationFrame(scan);
     };
     qrScanFrame = requestAnimationFrame(scan);
   } catch (error) {
+    if (session !== scanSession) return;
     stopQrScanner();
-    scanner.hidden = false;
-    scanButton.hidden = false;
+    document.querySelector('#join-code')?.focus();
     status.textContent = error?.name === 'NotAllowedError'
       ? 'Camera access was blocked. Enter the six digits below instead.'
       : 'Could not start the camera. Enter the six digits below instead.';
@@ -211,13 +268,10 @@ async function startQrScanner() {
 }
 
 function openQRModal() {
-  const code = currentRoomCode || '824716';
+  if (!currentRoomCode) return;
+  const code = currentRoomCode;
   const formattedCode = `${code.slice(0, 3)} ${code.slice(3)}`;
-  const roomUrl = currentRoomCode
-    ? (currentConnectionMode === 'lan'
-      ? `${location.origin}/chat?room=${code}&mode=lan`
-      : `${location.origin}${location.pathname.startsWith('/chat') ? '/chat' : location.pathname}?room=${code}`)
-    : `${location.origin}${location.pathname}?room=824716`;
+  const roomUrl = `${location.origin}/chat?room=${code}${currentConnectionMode === 'lan' ? '&mode=lan' : ''}`;
 
   openModal(`
     <div class="qr-modal-view" style="text-align:center; padding: 8px 4px;">
@@ -233,6 +287,10 @@ function openQRModal() {
   `);
 
   const container = document.querySelector('#modal-qr-container');
+  if (!window.QRCode) {
+    container.hidden = true;
+    modalContent.querySelector('.modal-copy').textContent = 'QR unavailable. Copy the room link or enter the code.';
+  }
   if (container && window.QRCode) {
     new window.QRCode(container, {
       text: roomUrl,
@@ -252,7 +310,7 @@ function openQRModal() {
 
   document.querySelector('#copy-qr-link-btn')?.addEventListener('click', async () => {
     try {
-      await navigator.clipboard?.writeText(roomUrl);
+      await navigator.clipboard.writeText(roomUrl);
       showToast('Room link copied');
     } catch {
       showToast('Could not copy link');
@@ -288,7 +346,13 @@ function renderMessages(messages) {
   if (!list) return;
   if (list.dataset.uploadCancelHandlerBound !== 'true') {
     list.addEventListener('click', event => {
-      const cancelButton = event.target.closest('#timeline-cancel-upload-btn');
+      const retry = event.target.closest('[data-retry]');
+      if (retry) {
+        const failed = failedMessages.get(retry.dataset.retry);
+        if (failed) void sendMessage(failed.content, failed.id);
+        return;
+      }
+      const cancelButton = event.target.closest('.upload-bubble-cancel');
       if (!cancelButton) return;
 
       event.preventDefault();
@@ -298,7 +362,7 @@ function renderMessages(messages) {
       if (!controller || uploadCancelled) return;
 
       uploadCancelled = true;
-      markActiveUploadCancelled();
+      void markActiveUploadCancelled();
 
       try {
         controller.abort();
@@ -314,12 +378,8 @@ function renderMessages(messages) {
   const persistedCancelledUploads = latestRoomMessages.filter(message =>
     (message.type === 'uploading-folder' || message.type === 'uploading') && message.status === 'cancelled'
   );
-  cancelledUploadMessages = [
-    ...persistedCancelledUploads,
-    ...cancelledUploadMessages.filter(local =>
-      !persistedCancelledUploads.some(saved => saved.cancelId && saved.cancelId === local.cancelId)
-    )
-  ];
+  for (const saved of persistedCancelledUploads) pendingCancellations.delete(saved.cancelId);
+  cancelledUploadMessages = [...persistedCancelledUploads, ...pendingCancellations.values()];
   renderFiles(latestRoomFiles);
   const wasNearBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 120;
   const folderMessages = new Map();
@@ -381,7 +441,7 @@ function renderMessages(messages) {
     if (upload.status !== 'completed' && !uploadAlreadyInTimeline) timelineMessages.push(upload);
     if (upload.status === 'completed') timelineMessages.push(upload);
   });
-  timelineMessages.push(...cancelledUploadMessages);
+  timelineMessages.push(...cancelledUploadMessages, ...failedMessages.values());
   timelineMessages.push(...folderMessages.values());
   timelineMessages.sort((first, second) => getMessageTime(first) - getMessageTime(second));
   const senderNames = new Map();
@@ -402,6 +462,12 @@ function renderMessages(messages) {
           ? new Date(message.clientCreatedAt)
           : null;
     const timeStr = timestamp ? timestamp.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'now';
+    if (message.type === 'failed') {
+      return `<div class="room-message room-message-own">
+        <div class="message-bubble"><p>${escapeHtml(message.content)}</p></div>
+        <button type="button" class="retry-send" data-retry="${message.id}">Message not sent · Retry</button>
+      </div>`;
+    }
     if (message.type === 'folder') {
       const totalSize = message.folderFiles.reduce((total, file) => total + Number(file.fileSize || 0), 0);
       return `<div class="room-message ${isOwn ? 'room-message-own' : ''}" data-message-id="${message.id || ''}">
@@ -422,7 +488,7 @@ function renderMessages(messages) {
       </div>`;
     }
     if (message.type === 'uploading-folder' && message.status === 'cancelled') {
-      return `<div class="room-message room-message-own" data-message-id="cancelled-upload" data-cancel-id="${escapeHtml(message.cancelId || message.id || '')}">
+      return `<div class="room-message ${isOwn ? 'room-message-own' : ''}" data-message-id="cancelled-upload" data-cancel-id="${escapeHtml(message.cancelId || message.id || '')}">
         <div class="message-bubble message-bubble-file upload-timeline-bubble upload-cancelled">
           <div class="upload-bubble-header">
             <div class="upload-bubble-icon"><i data-lucide="circle-x"></i></div>
@@ -444,7 +510,7 @@ function renderMessages(messages) {
               <span class="upload-bubble-name" title="${escapeHtml(message.folderName)}">${escapeHtml(message.folderName)}</span>
               <span class="upload-bubble-size">${message.completedFiles || 0} of ${message.totalFiles} files · Uploading…</span>
             </div>
-            ${message.status === 'completed' ? '' : '<button type="button" class="upload-bubble-cancel" id="timeline-cancel-upload-btn" title="Cancel folder upload" aria-label="Cancel folder upload"><i data-lucide="x"></i></button>'}
+            ${message.status === 'completed' ? '' : '<button type="button" class="upload-bubble-cancel" data-cancel-upload title="Cancel folder upload" aria-label="Cancel folder upload"><i data-lucide="x"></i></button>'}
           </div>
           <div class="upload-bubble-progress-row">
             <div class="upload-bubble-progress" role="progressbar" aria-label="Folder upload progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${uploadProgress}">
@@ -456,7 +522,7 @@ function renderMessages(messages) {
       </div>`;
     }
     if (message.type === 'uploading' && message.status === 'cancelled') {
-      return `<div class="room-message room-message-own" data-message-id="cancelled-upload">
+      return `<div class="room-message ${isOwn ? 'room-message-own' : ''}" data-message-id="cancelled-upload">
         <div class="message-bubble message-bubble-file upload-timeline-bubble upload-cancelled">
           <div class="upload-bubble-header">
             <div class="upload-bubble-icon"><i data-lucide="circle-x"></i></div>
@@ -480,7 +546,7 @@ function renderMessages(messages) {
               <span class="upload-bubble-name" title="${escapeHtml(message.fileName)}">${escapeHtml(message.fileName)}</span>
               <span class="upload-bubble-size">${message.status === 'queued' ? 'Waiting to upload' : message.status === 'completed' ? 'Uploaded' : 'Uploading…'}</span>
             </div>
-            ${message.status === 'completed' ? '' : '<button type="button" class="upload-bubble-cancel" id="timeline-cancel-upload-btn" title="Cancel uploads" aria-label="Cancel uploads"><i data-lucide="x"></i></button>'}
+            ${message.status === 'completed' ? '' : '<button type="button" class="upload-bubble-cancel" data-cancel-upload title="Cancel uploads" aria-label="Cancel uploads"><i data-lucide="x"></i></button>'}
           </div>
           <div class="upload-bubble-progress-row">
             <div class="upload-bubble-progress" role="progressbar" aria-label="File upload progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${uploadProgress}">
@@ -541,7 +607,6 @@ function renderMessages(messages) {
       ${!isOwn ? `<div class="message-sender-meta"><span class="message-sender">${escapeHtml(message.senderName || 'Device')}</span></div>` : ''}
       <div class="message-bubble-row">
         <div class="message-bubble message-copy-target" role="button" tabindex="0" data-copy="${escapeHtml(message.content)}" aria-label="Copy message">
-          <span class="message-copy-feedback" aria-hidden="true">Copied</span>
           ${renderMessageBody(message.content)}
           <div class="message-footer"><time>${timeStr}</time></div>
         </div>
@@ -559,15 +624,16 @@ function renderMessages(messages) {
     restoreDownloadProgress(list);
   }
   if (activeUploadMessage && !uploadCancelled) updateUploadProgressUI(activeUploadMessage.progress || 0);
+  if (messagesChanged && !list.clientHeight) list.dataset.unread = 'true';
   if (wasNearBottom) list.scrollTop = list.scrollHeight;
   if (messagesChanged) {
     list.querySelectorAll('.message-copy-target').forEach(messageBubble => {
       messageBubble.addEventListener('click', event => {
-        if (event.target.closest('.message-copy-button')) return;
+        if (event.target.closest('a, button') || window.getSelection()?.toString()) return;
         copyText(messageBubble.dataset.copy, messageBubble);
       });
       messageBubble.addEventListener('keydown', event => {
-        if (event.key !== 'Enter' && event.key !== ' ') return;
+        if (event.target !== messageBubble || (event.key !== 'Enter' && event.key !== ' ')) return;
         event.preventDefault();
         copyText(messageBubble.dataset.copy, messageBubble);
       });
@@ -608,6 +674,8 @@ function handleDirectMessage(message) {
     addDirectFileMessage(file.name, file.mime, file.size, url, 'remote-direct', file.senderName);
   }
   if (message.type === 'room-cleared') {
+    pendingCancellations.clear();
+    clearDirectFileMessages();
     if (!isRoomHost) {
       showToast('Host cleared the room');
     }
@@ -692,10 +760,10 @@ function downloadProgressNodes(key) {
   return [...document.querySelectorAll('[data-download-key]')].filter(node => node.dataset.downloadKey === key);
 }
 
-function updateDownloadProgress(element, percent, status) {
+function updateDownloadProgress(element, percent, status, restoredState = null) {
   const key = element?.dataset.downloadKey;
   if (!element || !key) return;
-  const state = { percent: Number.isFinite(percent) ? Math.max(0, Math.min(100, percent)) : null, status };
+  const state = restoredState || { percent: Number.isFinite(percent) ? Math.max(0, Math.min(100, percent)) : null, status };
   activeDownloadProgress.set(key, state);
   const nodes = downloadProgressNodes(key);
   if (!nodes.includes(element)) nodes.push(element);
@@ -722,7 +790,7 @@ function restoreDownloadProgress(container) {
   if (!container) return;
   for (const [key, state] of activeDownloadProgress) {
     const nodes = [...container.querySelectorAll('[data-download-key]')].filter(node => node.dataset.downloadKey === key);
-    nodes.forEach(node => updateDownloadProgress(node, state.percent, state.status));
+    nodes.forEach(node => updateDownloadProgress(node, state.percent, state.status, state));
   }
 }
 
@@ -744,7 +812,7 @@ function finishDownloadProgress(element, status) {
 }
 
 async function downloadChunkedFile(roomId, fileId, mimeType = 'application/octet-stream', fileName = 'download', onProgress = null) {
-  const fileSnapshot = await getDoc(doc(db, 'rooms', roomId, 'files', fileId));
+  const fileSnapshot = await cloud.getDoc(cloud.doc(cloud.db, 'rooms', roomId, 'files', fileId));
   if (!fileSnapshot.exists()) throw new Error('File metadata is missing.');
   const metadata = fileSnapshot.data();
   const chunkCount = Number(metadata.chunkCount || 0);
@@ -754,7 +822,7 @@ async function downloadChunkedFile(roomId, fileId, mimeType = 'application/octet
   let loadedBytes = 0;
   for (let index = 0; index < chunkCount; index++) {
     const chunkId = String(index).padStart(6, '0');
-    const chunkSnapshot = await getDoc(doc(db, 'rooms', roomId, 'files', fileId, 'chunks', chunkId));
+    const chunkSnapshot = await cloud.getDoc(cloud.doc(cloud.db, 'rooms', roomId, 'files', fileId, 'chunks', chunkId));
     if (!chunkSnapshot.exists()) throw new Error(`Missing file part ${index + 1}`);
     const bytes = dataUrlToUint8Array(String(chunkSnapshot.data().data || ''));
     byteArrays.push(bytes);
@@ -797,15 +865,8 @@ function renderMessageBody(content) {
 
 async function copyText(value, button) {
   try {
-    await navigator.clipboard?.writeText(value || '');
-    const label = button?.querySelector('span');
-    const previous = label?.textContent;
-    const feedback = button?.querySelector('.message-copy-feedback');
-    button?.classList.add('is-loading', 'is-copied');
-    if (label) label.textContent = 'Copied';
-    if (feedback) feedback.textContent = 'Copied';
-    setTimeout(() => { button?.classList.remove('is-loading', 'is-copied'); if (label) label.textContent = previous; }, 1200);
-    if (!button?.classList.contains('message-copy-target')) showToast('Copied to clipboard');
+    await navigator.clipboard.writeText(value || '');
+    showToast('Copied to clipboard');
   } catch { showToast('Clipboard access was not available'); }
 }
 
@@ -833,8 +894,7 @@ function renderFiles(files) {
   if (countBadge) countBadge.textContent = currentSharedFiles.length;
   if (downloadAllButton && !isDownloadingAllFiles) {
     downloadAllButton.disabled = !currentSharedFiles.length;
-    const hasFolderPaths = currentSharedFiles.some(file => String(file.filePath || '').includes('/'));
-    downloadAllButton.querySelector('span').textContent = hasFolderPaths ? 'Download folder as ZIP' : 'Download all as ZIP';
+    downloadAllButton.querySelector('span').textContent = 'Download all as ZIP';
     downloadAllButton.classList.remove('is-downloading');
     downloadAllButton.removeAttribute('aria-busy');
   }
@@ -1072,7 +1132,7 @@ async function downloadAllSharedFiles() {
     button.disabled = !currentSharedFiles.length;
     button.classList.remove('is-downloading');
     button.removeAttribute('aria-busy');
-    label.textContent = currentSharedFiles.some(file => String(file.filePath || '').includes('/')) ? 'Download folder as ZIP' : 'Download all as ZIP';
+    label.textContent = 'Download all as ZIP';
   }
 }
 
@@ -1089,36 +1149,19 @@ async function openCreateRoom(event) {
     window.lucide?.createIcons();
   };
 
-  renderCreateRoomState('duration-selection', `<div class="room-create-start-screen"><div class="room-create-start-heading"><div class="eyebrow">CREATE A ROOM</div><h2 class="modal-title" id="modal-title">Choose how long it stays open.</h2><p class="modal-copy">Room and files are deleted when time ends.</p></div><div class="room-create-start-controls"><span class="room-setting-label">Room duration</span><div class="room-duration-chips" role="group" aria-label="Room duration"><span class="chips-slider" aria-hidden="true"></span><button type="button" data-duration="10">10 minutes</button><button type="button" class="is-selected" data-duration="30">30 minutes</button><button type="button" data-duration="60">1 hour</button><button type="button" data-duration="120">2 hours</button></div><div class="modal-actions"><button class="button button-primary" id="create-room-confirm" type="button"><i data-lucide="plus"></i><span>Create room</span></button></div></div></div>`);
+  renderCreateRoomState('duration-selection', `<div class="room-create-start-screen"><div class="room-create-start-heading"><div class="eyebrow">CREATE A ROOM</div><h2 class="modal-title" id="modal-title">Choose how long it stays open.</h2><p class="modal-copy">Room and files are deleted when time ends.</p></div><div class="room-create-start-controls"><span class="room-setting-label">Room duration</span><div class="room-duration-chips" role="group" aria-label="Room duration"><button type="button" data-duration="10" aria-pressed="false">10 minutes</button><button type="button" class="is-selected" data-duration="30" aria-pressed="true">30 minutes</button><button type="button" data-duration="60" aria-pressed="false">1 hour</button><button type="button" data-duration="120" aria-pressed="false">2 hours</button></div><div class="modal-actions"><button class="button button-primary" id="create-room-confirm" type="button"><i data-lucide="plus"></i><span>Create room</span></button></div></div></div>`);
   modal?.querySelector('.room-modal')?.classList.add('room-create-flow');
   openModal();
   let lifetimeMinutes = 30;
-
-  const moveSlider = (chip) => {
-    const slider = document.querySelector('.room-duration-chips .chips-slider');
-    if (!slider || !chip) return;
-    slider.style.width  = chip.offsetWidth  + 'px';
-    slider.style.height = chip.offsetHeight + 'px';
-    slider.style.transform = `translate(${chip.offsetLeft}px, ${chip.offsetTop}px)`;
-  };
-
-  // position slider on the default selected chip immediately (no transition on first paint)
-  requestAnimationFrame(() => {
-    const defaultChip = document.querySelector('.room-duration-chips .is-selected');
-    const slider = document.querySelector('.room-duration-chips .chips-slider');
-    if (slider) slider.style.transition = 'none';
-    moveSlider(defaultChip);
-    requestAnimationFrame(() => {
-      if (slider) slider.style.transition = '';
-    });
-  });
 
   document.querySelector('.room-duration-chips')?.addEventListener('click', event => {
     const option = event.target.closest('[data-duration]');
     if (!option) return;
     lifetimeMinutes = Number(option.dataset.duration);
-    document.querySelectorAll('.room-duration-chips button').forEach(chip => chip.classList.toggle('is-selected', chip === option));
-    moveSlider(option);
+    document.querySelectorAll('.room-duration-chips button').forEach(chip => {
+      chip.classList.toggle('is-selected', chip === option);
+      chip.setAttribute('aria-pressed', String(chip === option));
+    });
   });
   document.querySelector('#create-room-confirm')?.addEventListener('click', async buttonEvent => {
     const button = buttonEvent.currentTarget;
@@ -1126,26 +1169,56 @@ async function openCreateRoom(event) {
     button.classList.add('is-loading');
     button.innerHTML = '<span class="button-spinner"></span><span>Creating room</span>';
     try {
-      const code = makeRoomCode();
-      if (await localBridgeAvailable().catch(() => false)) {
+      const hasLocal = await localBridgeAvailable();
+      if (modal.hidden || !button.isConnected) return;
+      if (hasLocal) {
         const localRoom = await createLocalRoomWithExpiry(lifetimeMinutes);
+        if (modal.hidden || !button.isConnected) {
+          await deleteLocalRoom(localRoom.roomId);
+          return;
+        }
         const localUrl = `http://${localRoom.address}:${localRoom.port}/chat?room=${localRoom.roomId}&mode=lan&creator=1`;
         location.assign(localUrl);
         return;
       }
-      const createdRoom = await createRoom(code, lifetimeMinutes);
+      await loadCloud();
+      if (modal.hidden || !button.isConnected) return;
+      const code = cloud.makeRoomCode();
+      const createdRoom = await cloud.createRoom(code, lifetimeMinutes);
+      if (modal.hidden || !button.isConnected) {
+        await cloud.deleteRoom(code);
+        return;
+      }
       const roomUrl = `${location.origin}${location.pathname.startsWith('/chat') ? '/chat' : location.pathname}?room=${code}`;
       const formattedCode = `${code.slice(0, 3)} ${code.slice(3)}`;
-      renderCreateRoomState('room-created', `<div class="room-create-screen-enter"><div class="room-share-header"><div class="eyebrow">ROOM CREATED</div><h2 class="modal-title" id="modal-title">Share your room.</h2><p class="modal-copy">Scan to join.</p></div><div class="room-share-layout"><div class="room-share-qr-column"><div class="qr-large-card create-room-qr" id="create-room-qr"></div></div><div class="room-share-details"><p class="create-room-code">Room <span class="room-code-digits">${escapeHtml(formattedCode)}</span></p><div class="create-room-waiting" role="status" aria-live="polite"><span class="create-room-pulse" aria-hidden="true"></span><span id="create-room-waiting">Ready to connect</span></div><div class="modal-actions"><button class="button button-primary" id="enter-created-room" type="button">Enter room now</button></div></div></div></div>`);
+      renderCreateRoomState('room-created', `<div class="room-create-screen-enter"><div class="room-share-header"><div class="eyebrow">ROOM CREATED</div><h2 class="modal-title" id="modal-title">Share your room.</h2><p class="modal-copy"><span id="waiting-expiry" role="timer"></span></p></div><div class="room-share-layout"><div class="room-share-qr-column"><div class="qr-large-card create-room-qr" id="create-room-qr"></div></div><div class="room-share-details"><p class="create-room-code">Room <span class="room-code-digits">${escapeHtml(formattedCode)}</span></p><div class="create-room-waiting" role="status" aria-live="polite"><span class="create-room-pulse" aria-hidden="true"></span><span id="create-room-waiting">Ready to connect</span></div><div class="modal-actions"><button class="button button-primary" id="enter-created-room" type="button">Enter room now</button></div></div></div></div>`);
+      focusDialog();
       const qr = document.querySelector('#create-room-qr');
+      if (!window.QRCode) qr.textContent = 'Use the room code to join.';
       if (qr && window.QRCode) {
         new window.QRCode(qr, { text: roomUrl, width: 208, height: 208, colorDark: '#0f172a', colorLight: '#ffffff', correctLevel: window.QRCode.CorrectLevel.H });
         const image = qr.querySelector('img, canvas');
         if (image) { image.style.width = '100%'; image.style.height = '100%'; }
         addQrLogo(qr);
       }
+      const expiry = createdRoom.expiresAt?.toMillis?.() ?? Date.now() + lifetimeMinutes * 60000;
+      const waitingTimer = document.querySelector('#waiting-expiry');
+      function endWaiting() {
+        if (modal.hidden || !waitingTimer.isConnected) return;
+        closeModal();
+        showToast('This room has closed. Create another room to continue.');
+      }
+      function updateWaitingTime() {
+        const seconds = Math.ceil((expiry - Date.now()) / 1000);
+        if (seconds <= 0) return endWaiting();
+        waitingTimer.textContent = 'Expires in ' + Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
+      }
+      waitingCountdown = setInterval(updateWaitingTime, 1000);
+      updateWaitingTime();
+      if (modal.hidden) return;
       const enterCreatedRoom = (participantJoined = false) => {
-        if (modal.hidden || createRoomEnterTimer) return;
+        if (modal.hidden || !waitingTimer.isConnected || createRoomEnterTimer) return;
+        if (Date.now() >= expiry) return endWaiting();
         stopCreateRoomWatch?.();
         stopCreateRoomWatch = null;
         const screen = modalContent.querySelector('.room-create-screen-enter');
@@ -1161,14 +1234,16 @@ async function openCreateRoom(event) {
         createRoomEnterTimer = window.setTimeout(() => {
           createRoomEnterTimer = null;
           if (modal.hidden) return;
+          if (Date.now() >= expiry) return endWaiting();
           openChat(code, { creator: true });
           requestAnimationFrame(() => closeModal());
         }, participantJoined ? 1100 : 700);
       };
       document.querySelector('#enter-created-room')?.addEventListener('click', () => enterCreatedRoom(false));
       if (createdRoom.mode === 'firebase') {
-        stopCreateRoomWatch = watchRoom(code, room => {
-          if (room?.status === 'active' && (Number(room.activeUsers) > 1 || (room.devices?.length || 0) > 1)) {
+        stopCreateRoomWatch = cloud.watchRoom(code, room => {
+          if (!room || room.status !== 'active') return endWaiting();
+          if ((Number(room.activeUsers) > 1 || (room.devices?.length || 0) > 1)) {
             enterCreatedRoom(true);
           }
         }, error => console.warn('Room join watcher failed:', error));
@@ -1178,6 +1253,7 @@ async function openCreateRoom(event) {
       }
       window.lucide?.createIcons();
     } catch (error) {
+      if (modal.hidden || !button.isConnected) return;
       console.error('Create room error:', error);
       showToast(firebaseErrorMessage(error, 'Could not create room'));
       button.disabled = false;
@@ -1188,60 +1264,77 @@ async function openCreateRoom(event) {
   });
 }
 
-function openQrRoomConfirmation(code) {
+function openQrRoomConfirmation({ code, localOrigin }) {
   const formattedCode = code.slice(0, 3) + ' ' + code.slice(3);
   openModal('<div class="qr-room-found"><span class="qr-room-found-mark"><i data-lucide="scan-line"></i></span><div class="eyebrow">QR SCANNED</div><h2 class="modal-title" id="modal-title">Room found</h2><p class="modal-copy">Room <strong>' + escapeHtml(formattedCode) + '</strong> is ready. Would you like to join?</p><div class="modal-actions"><button class="button button-ghost" id="qr-room-cancel" type="button">Cancel</button><button class="button button-primary" id="qr-room-join" type="button">Join room</button></div></div>');
+  if (localOrigin) {
+    modalContent.querySelector('.modal-copy').textContent = 'Join room ' + formattedCode + ' on ' + localOrigin + '?';
+  }
   modalContent.querySelector('#qr-room-cancel')?.addEventListener('click', () => openJoinRoom(code));
   modalContent.querySelector('#qr-room-join')?.addEventListener('click', event => {
-    connectToRoom(code, event.currentTarget, 'Join room');
+    if (localOrigin) {
+      location.assign(`${localOrigin}/chat?room=${code}&mode=lan`);
+      return;
+    }
+    connectToRoom(code, event.currentTarget);
   });
   modalContent.querySelector('#qr-room-join')?.focus();
 }
 
-async function connectToRoom(code, button, idleLabel) {
+async function connectToRoom(code, button) {
+  const idleContent = [...button.childNodes];
   if (code.length !== 6) { showToast('Scan QR or enter room code to join'); return; }
   button.disabled = true;
   button.classList.add('is-loading');
   button.innerHTML = '<span class="button-spinner"></span><span>Connecting...</span>';
   try {
     let mode = 'firebase';
-    if (await localBridgeAvailable().catch(() => false)) {
+    const isCurrent = () => !modal.hidden && button.isConnected;
+    stopQrScanner();
+    const hasLocal = await localBridgeAvailable();
+    if (!isCurrent()) return;
+    if (hasLocal) {
       try {
-        await joinLocalRoom(code);
+        await joinLocalRoom(code, false);
         mode = 'lan';
-      } catch (localError) {
-        // A Firebase room can still be joined from a device that also has a
-        // LAN server available, so only surface an error after that fallback.
-        await joinRoom(code);
+      } catch {
+        // A device with a LAN companion can also join a cloud room.
       }
-    } else {
-      await joinRoom(code);
     }
+    if (!isCurrent()) return;
+    if (mode === 'firebase') {
+      await loadCloud();
+      if (!isCurrent()) return;
+      await cloud.joinRoom(code, { preview: true });
+    }
+    if (!isCurrent()) return;
     closeModal();
     openChat(code, { mode });
   } catch (error) {
+    if (modal.hidden || !button.isConnected) return;
     button.disabled = false;
     button.classList.remove('is-loading');
-    button.textContent = idleLabel;
+    button.replaceChildren(...idleContent);
     showToast(firebaseErrorMessage(error, 'Could not join room'));
   }
 }
 
 function openJoinRoom(prefilledCode) {
   if (typeof prefilledCode !== 'string') prefilledCode = '';
-  openModal(`<div class="eyebrow">JOIN A ROOM</div><h2 class="modal-title" id="modal-title">Meet your other device.</h2><p class="modal-copy">Scan the QR or enter the six-digit code shown on the device that created the room.</p><button class="button button-ghost button-small join-scan-trigger" id="scan-room-btn" type="button"><i data-lucide="scan-line"></i><span>Scan QR code</span></button><div class="join-scanner" id="join-scanner" hidden><div class="join-video-frame"><video id="join-qr-video" playsinline muted aria-label="QR code camera preview"></video><span class="join-scan-corner join-scan-corner-top-left"></span><span class="join-scan-corner join-scan-corner-top-right"></span><span class="join-scan-corner join-scan-corner-bottom-left"></span><span class="join-scan-corner join-scan-corner-bottom-right"></span></div><p class="join-scanner-status" id="join-scanner-status" role="status"></p><button class="button button-ghost button-small" id="stop-scan-btn" type="button">Stop camera</button></div><label class="join-code-label" for="join-code">Room code</label><input class="join-input" id="join-code" maxlength="6" inputmode="numeric" placeholder="000 000" aria-label="Six digit room code"><div class="modal-actions" style="margin-top:22px"><button class="button button-primary" id="connect-room"><span>Connect to room</span> <span>\u2192</span></button></div>`);
+  openModal(`<form id="join-form"><div class="eyebrow">JOIN A ROOM</div><h2 class="modal-title" id="modal-title">Meet your other device.</h2><p class="modal-copy">Scan the QR or enter the six-digit code shown on the device that created the room.</p><button class="button button-ghost button-small join-scan-trigger" id="scan-room-btn" type="button"><i data-lucide="scan-line"></i><span>Scan QR code</span></button><div class="join-scanner" id="join-scanner" hidden><div class="join-video-frame"><video id="join-qr-video" playsinline muted aria-label="QR code camera preview"></video><span class="join-scan-corner join-scan-corner-top-left"></span><span class="join-scan-corner join-scan-corner-top-right"></span><span class="join-scan-corner join-scan-corner-bottom-left"></span><span class="join-scan-corner join-scan-corner-bottom-right"></span></div><button class="button button-ghost button-small" id="stop-scan-btn" type="button">Stop camera</button></div><p class="join-scanner-status" id="join-scanner-status" role="status"></p><label class="join-code-label" for="join-code">Room code</label><input class="join-input" id="join-code" autocomplete="one-time-code" inputmode="numeric" placeholder="000 000" aria-label="Six digit room code"><div class="modal-actions" style="margin-top:22px"><button class="button button-primary" id="connect-room" type="submit"><span>Connect to room</span> <span>\u2192</span></button></div></form>`);
   const input = document.querySelector('#join-code');
   input.value = prefilledCode;
   input.addEventListener('input', () => { input.value = input.value.replace(/\D/g, '').slice(0, 6); });
   document.querySelector('#scan-room-btn')?.addEventListener('click', startQrScanner);
   document.querySelector('#stop-scan-btn')?.addEventListener('click', stopQrScanner);
-  document.querySelector('#connect-room').addEventListener('click', event => {
-    connectToRoom(input.value, event.currentTarget, 'Connect to room');
+  document.querySelector('#join-form').addEventListener('submit', event => {
+    event.preventDefault();
+    const button = document.querySelector('#connect-room');
+    if (!button.disabled) connectToRoom(input.value, button);
   });
 }
 function openChat(code, { creator = false, mode = lanMode ? 'lan' : 'firebase' } = {}) {
-  const isCreatorParam = new URLSearchParams(location.search).get('creator') === '1';
-  isRoomHost = Boolean(creator || isCreatorParam);
+  isRoomHost = creator;
 
   if (landingView && chatView) {
     landingView.hidden = true;
@@ -1251,15 +1344,16 @@ function openChat(code, { creator = false, mode = lanMode ? 'lan' : 'firebase' }
       history.pushState({ room: code }, '', mode === 'lan' ? `/chat?room=${code}&mode=lan${isRoomHost ? '&creator=1' : ''}` : chatUrl(code, isRoomHost));
     } catch {}
   } else if (!isChatPage) {
-    location.assign(mode === 'lan' ? `${location.origin}/chat?room=${code}&mode=lan${isRoomHost ? '&creator=1' : ''}` : chatUrl(code, isRoomHost));
+    location.assign(mode === 'lan' ? `${lanOrigin}/chat?room=${code}&mode=lan${isRoomHost ? '&creator=1' : ''}` : chatUrl(code, isRoomHost));
     return;
   }
+  chatView.inert = false;
   currentRoomCode = code;
   currentConnectionMode = mode;
   const clearRoomButton = document.querySelector('#clear-room-btn');
   if (clearRoomButton) clearRoomButton.hidden = !isRoomHost;
   if (mode === 'firebase') {
-    connectDirectRoom(code, isRoomHost, {
+    cloud.connectDirectRoom(code, isRoomHost, {
       onStatus: ({ label }) => {
         const statusText = document.querySelector('#chat-status-text');
         if (statusText) statusText.textContent = label;
@@ -1278,14 +1372,7 @@ function openChat(code, { creator = false, mode = lanMode ? 'lan' : 'firebase' }
   if (chatView) chatView.hidden = false;
   window.scrollTo({ top: 0, behavior: 'smooth' });
 
-  // Reset mobile tabs to Messages
-  document.querySelectorAll('.chat-mobile-tabs .tab-btn').forEach(b => {
-    b.classList.toggle('active', b.getAttribute('data-tab') === 'chat');
-  });
-  document.querySelectorAll('.chat-workspace').forEach(w => w.setAttribute('data-active-tab', 'chat'));
-  document.querySelectorAll('.chat-workspace .tab-content').forEach(content => {
-    content.classList.toggle('active', content.getAttribute('data-tab-content') === 'chat');
-  });
+  selectRoomTab('chat');
 
   // Update URL state
   history.replaceState({ room: code }, '', mode === 'lan' ? `/chat?room=${code}&mode=lan${isRoomHost ? '&creator=1' : ''}` : chatUrl(code, isRoomHost));
@@ -1335,8 +1422,7 @@ function openChat(code, { creator = false, mode = lanMode ? 'lan' : 'firebase' }
   roomCountdownInterval = setInterval(() => {
     if (updateTimerDisplay() === 0) {
       clearInterval(roomCountdownInterval);
-      showToast('Room has expired');
-      leaveRoom();
+      showRoomDeletedNotice(true);
     }
   }, 1000);
 
@@ -1353,8 +1439,9 @@ function openChat(code, { creator = false, mode = lanMode ? 'lan' : 'firebase' }
   // Real-time Firestore Listeners
   if (mode === 'lan') {
     const updateLocalRoom = room => {
-      if (!room || room.status === 'deleted' || (room.expiresAt?.toMillis && room.expiresAt.toMillis() <= Date.now())) {
-        showRoomDeletedNotice();
+      if (currentRoomCode !== code) return;
+      if (!room?.roomId || room.status === 'deleted' || Number(room.expiresAt) <= Date.now()) {
+        showRoomDeletedNotice(room?.status !== 'deleted');
         return;
       }
       setRoomExpiry(room.expiresAt);
@@ -1370,39 +1457,45 @@ function openChat(code, { creator = false, mode = lanMode ? 'lan' : 'firebase' }
       const localStatusText = document.querySelector('#chat-status-text');
       if (localStatusText) localStatusText.textContent = count > 1 ? (isHotspot ? 'Connected via PC Hotspot' : 'Connected via Local Network') : 'Waiting for local device';
     };
-    joinLocalRoom(code, !isRoomHost).then(updateLocalRoom).catch(error => showToast(error.message));
-    stopLocalRoom = watchLocalRoom(code, updateLocalRoom, () => {
-      if (!isRoomHost) showToast('Local room connection lost.');
-    }, () => {
-      if (!isRoomHost) showToast('Host cleared the room');
+    joinLocalRoom(code, !isRoomHost).then(room => {
+      updateLocalRoom(room);
+      if (currentRoomCode !== code) return;
+      stopLocalRoom = watchLocalRoom(code, updateLocalRoom, () => {
+        if (currentRoomCode === code) showRoomError('Lost the local connection. Check your Wi-Fi and try again.');
+      }, () => {
+        pendingCancellations.clear();
+        if (!isRoomHost) showToast('Host cleared the room');
+      });
+    }).catch(error => {
+      if (currentRoomCode === code) showRoomError(error.message || 'Could not reach the local room.');
     });
-  } else if (firebaseReady && db) {
-    ensureAnonymousUser().then(user => {
-      window.loopFlowUserId = user?.uid;
-      stopMessages = onSnapshot(query(collection(db, 'rooms', code, 'messages'), orderBy('createdAt')), snapshot => {
+  } else if (cloud.firebaseReady && cloud.db) {
+    cloud.ensureAnonymousUser().then(user => {
+      if (currentRoomCode !== code) return;
+      if (!user) throw new Error('Could not sign in. Reload to try again.');
+      window.loopFlowUserId = user.uid;
+      stopMessages = cloud.onSnapshot(cloud.query(cloud.collection(cloud.db, 'rooms', code, 'messages'), cloud.orderBy('createdAt')), snapshot => {
         renderMessages(snapshot.docs.map(item => ({ id: item.id, ...item.data({ serverTimestamps: 'estimate' }) })));
       }, error => { void handleRoomListenerError(error, code, 'Messages error'); });
 
-      stopFiles = onSnapshot(query(collection(db, 'rooms', code, 'files'), orderBy('uploadedAt', 'desc')), snapshot => {
+      stopFiles = cloud.onSnapshot(cloud.query(cloud.collection(cloud.db, 'rooms', code, 'files'), cloud.orderBy('uploadedAt', 'desc')), snapshot => {
         renderFiles(snapshot.docs.map(item => ({ id: item.id, ...item.data() })));
       }, error => { void handleRoomListenerError(error, code, 'Files error'); });
 
-      stopRoomPresence = watchRoom(code, room => {
+      stopRoomPresence = cloud.watchRoom(code, room => {
         const countEl = document.querySelector('#chat-devices-count');
         const statusText = document.querySelector('#chat-status-text');
         if (!room) {
-          if (!isRoomHost && currentRoomCode === code) {
+          if (currentRoomCode === code) {
             showRoomDeletedNotice();
           }
           return;
         }
-        if (room.status === 'deleted' || (room.expiresAt?.toMillis && room.expiresAt.toMillis() <= Date.now())) {
-          if (currentRoomCode === code) showRoomDeletedNotice();
+        if (room.status !== 'active' || (room.expiresAt?.toMillis && room.expiresAt.toMillis() <= Date.now())) {
+          if (currentRoomCode === code) showRoomDeletedNotice(room.status !== 'deleted');
           return;
         }
-        if (room.ownerId && user?.uid && room.ownerId === user.uid) {
-          isRoomHost = true;
-        }
+        if (room.ownerId) isRoomHost = room.ownerId === user.uid;
         const clearRoomButton = document.querySelector('#clear-room-btn');
         if (clearRoomButton) clearRoomButton.hidden = !isRoomHost;
         if (room) {
@@ -1414,15 +1507,16 @@ function openChat(code, { creator = false, mode = lanMode ? 'lan' : 'firebase' }
           if (sideCount) sideCount.textContent = `${count} connected`;
           if (statusText) statusText.textContent = count > 1 ? 'Connected via Internet' : 'Waiting for device';
         }
+      }, error => {
+        if (currentRoomCode === code) showRoomError(firebaseErrorMessage(error, 'Could not load room details.'));
       });
-    }).catch(error => showToast(firebaseErrorMessage(error, 'Auth error')));
+    }).catch(error => showRoomError(firebaseErrorMessage(error, 'Could not connect.')));
   } else {
     renderMessages([]);
     renderFiles([]);
   }
 
-  // Focus message composer input
-  document.querySelector('#room-message')?.focus();
+  if (!compactRoom.matches) composerMessageInput.focus();
   window.lucide?.createIcons();
 }
 
@@ -1437,22 +1531,21 @@ async function leaveRoom() {
   clearInterval(roomCountdownInterval);
   currentRoomCode = null;
   isRoomHost = false;
-  closeDirectRoom();
+  cloud?.closeDirectRoom();
 
-  if (roomToLeave) {
+  chatView.inert = true;
+  currentUploadController?.abort();
+  try {
     if (wasHost) {
-      if (currentConnectionMode === 'lan') {
-        deleteLocalRoom(roomToLeave).catch(() => {});
-      } else {
-        deleteRoom(roomToLeave).catch(() => {});
-      }
-      showToast('Room deleted by host');
-    } else {
-      if (currentConnectionMode === 'firebase') {
-        leaveRoomPresence(roomToLeave).catch(() => {});
-      }
-      showToast('Left room');
+      showToast('Closing room…');
+      if (currentConnectionMode === 'lan') await deleteLocalRoom(roomToLeave);
+      else await cloud.deleteRoom(roomToLeave);
+    } else if (currentConnectionMode === 'firebase') {
+      await cloud.leaveRoomPresence(roomToLeave);
     }
+  } catch {
+    showRoomError('Could not close the room. Check your connection and try again.');
+    return;
   }
 
   leaveRoomCleanup();
@@ -1470,19 +1563,7 @@ async function requestLeaveRoom() {
   if (confirmed) await leaveRoom();
 }
 
-function leaveRoomWithoutDelete() {
-  stopMessages?.();
-  stopFiles?.();
-  stopRoomPresence?.();
-  stopLocalRoom?.();
-  clearInterval(roomCountdownInterval);
-  currentRoomCode = null;
-  isRoomHost = false;
-  closeDirectRoom();
-  leaveRoomCleanup();
-}
-
-function showRoomDeletedNotice() {
+function showRoomDeletedNotice(expired = false) {
   if (currentRoomCode === null) return;
   stopMessages?.();
   stopFiles?.();
@@ -1491,9 +1572,13 @@ function showRoomDeletedNotice() {
   clearInterval(roomCountdownInterval);
   currentRoomCode = null;
   isRoomHost = false;
-  closeDirectRoom();
+  cloud?.closeDirectRoom();
   clearInterval(deletedRoomCountdownInterval);
+  closeModal();
+  currentUploadController?.abort();
+  chatView.hidden = true;
   openModal('<div class="eyebrow">ROOM CLOSED</div><h2 class="modal-title">This room was deleted.</h2><p class="modal-copy" id="deleted-room-countdown"></p><div class="modal-actions"><button class="button button-primary" id="deleted-room-home" type="button">Go to home</button></div>');
+  if (expired) modalContent.querySelector('.modal-title').textContent = 'This room has expired.';
   modal?.querySelector('.room-modal')?.classList.add('room-closed-notice');
   let secondsRemaining = 10;
   const updateCountdown = () => {
@@ -1503,6 +1588,7 @@ function showRoomDeletedNotice() {
   updateCountdown();
   const goHome = () => {
     clearInterval(deletedRoomCountdownInterval);
+    modal.querySelector('.room-modal').classList.remove('room-closed-notice');
     closeModal();
     leaveRoomCleanup();
   };
@@ -1520,7 +1606,7 @@ function showRoomDeletedNotice() {
 function leaveRoomCleanup() {
   activeUploadMessage = null;
   activeUploadMessages = [];
-  cancelledUploadMessage = null;
+  pendingCancellations.clear();
   cancelledUploadMessages = [];
   clearDirectFileMessages();
   document.body.classList.remove('in-chat');
@@ -1534,36 +1620,30 @@ function leaveRoomCleanup() {
   }
 }
 
-// Automatically handle room deletion / presence leave when closing tab or navigating away
+// Refresh and tab close leave the host's room available until explicit
+// closure or expiry. Guests release their slot when navigating away.
 window.addEventListener('pagehide', () => {
-  if (currentRoomCode) {
-    if (isRoomHost) {
-      if (currentConnectionMode === 'lan') {
-        deleteLocalRoomOnPageHide(currentRoomCode);
-      } else {
-        deleteRoomOnPageHide(currentRoomCode);
-      }
-    } else {
-      if (currentConnectionMode === 'firebase') {
-        leaveRoomPresence(currentRoomCode).catch(() => {});
-      }
+  if (currentRoomCode && !isRoomHost && currentConnectionMode === 'firebase') {
+    cloud.leaveRoomPresence(currentRoomCode).catch(() => {});
+  }
+});
+
+document.querySelector('.simple-room-brand')?.addEventListener('click', event => {
+  if (!currentRoomCode || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+  event.preventDefault();
+  requestLeaveRoom();
+});
+
+document.querySelectorAll('#chat-room-badge, #copy-sidebar-code').forEach(button => {
+  button.addEventListener('click', async () => {
+    if (!currentRoomCode) return;
+    try {
+      await navigator.clipboard.writeText(currentRoomCode);
+      showToast('Room code copied');
+    } catch {
+      showToast('Copy unavailable. Room code ' + currentRoomCode);
     }
-  }
-});
-
-// Copy Code Button Handlers
-document.querySelector('#chat-room-badge')?.addEventListener('click', async () => {
-  if (currentRoomCode) {
-    await navigator.clipboard?.writeText(currentRoomCode);
-    showToast('Room code copied');
-  }
-});
-
-document.querySelector('#copy-sidebar-code')?.addEventListener('click', async () => {
-  if (currentRoomCode) {
-    await navigator.clipboard?.writeText(currentRoomCode);
-    showToast('Room code copied');
-  }
+  });
 });
 
 // Leave Room Buttons (both in header and sidebar)
@@ -1578,7 +1658,10 @@ document.querySelector('#send-clipboard-btn')?.addEventListener('click', async (
     const text = await navigator.clipboard.readText();
     if (!text.trim()) return showToast('Clipboard is empty');
     const input = document.querySelector('#room-message');
-    if (input) { input.value = text; input.dispatchEvent(new Event('input')); input.focus(); }
+    if (!input) return;
+    input.setRangeText(text, input.selectionStart, input.selectionEnd, 'end');
+    input.dispatchEvent(new Event('input'));
+    input.focus();
     showToast('Clipboard text added');
   } catch { showToast('Clipboard permission was not available'); }
 });
@@ -1586,16 +1669,19 @@ document.querySelector('#send-clipboard-btn')?.addEventListener('click', async (
 async function clearRoomContent() {
   if (!isRoomHost || !currentRoomCode) return;
   try {
+    currentUploadController?.abort();
     if (currentConnectionMode === 'lan') await clearLocalRoom(currentRoomCode);
-    else await clearRoomData(currentRoomCode);
+    else await cloud.clearRoomData(currentRoomCode);
     
     // Notify participants via WebRTC for Firebase mode
     if (currentConnectionMode === 'firebase') {
-      sendDirectText(JSON.stringify({ type: 'room-cleared' }));
+      cloud.sendRoomCleared();
     }
     
+    clearDirectFileMessages();
     latestRoomMessages = [];
-    cancelledUploadMessage = null;
+    failedMessages.clear();
+    pendingCancellations.clear();
     cancelledUploadMessages = [];
     renderFiles([]);
     activeUploadMessages = [];
@@ -1614,19 +1700,12 @@ document.querySelector('#clear-room-btn')?.addEventListener('click', async () =>
   if (confirmed) await clearRoomContent();
 });
 
-// Sidebar Toggle Button
-document.querySelectorAll('#sidebar-toggle-btn').forEach(btn => {
-  btn.addEventListener('click', () => {
-    document.querySelectorAll('.chat-workspace').forEach(w => w.classList.toggle('sidebar-collapsed'));
-  });
-});
-
 // Multiline Textarea Ergonomics (Enter to send, Shift+Enter for newline)
 const composerMessageInput = document.querySelector('#room-message');
 if (composerMessageInput) {
   const roomViewport = window.visualViewport;
   const syncRoomViewport = () => {
-    if (!document.body.classList.contains('simple-room-page') || !roomViewport || !window.matchMedia('(max-width: 700px)').matches) return;
+    if (!document.body.classList.contains('simple-room-page') || !roomViewport || !compactRoom.matches) return;
     document.documentElement.style.setProperty('--chat-visual-height', `${roomViewport.height}px`);
     document.documentElement.style.setProperty('--chat-visual-top', `${roomViewport.offsetTop}px`);
     document.body.classList.toggle('keyboard-open', document.activeElement === composerMessageInput && roomViewport.height < window.innerHeight - 100);
@@ -1639,7 +1718,7 @@ if (composerMessageInput) {
     window.setTimeout(syncRoomViewport, 150);
   });
   composerMessageInput.addEventListener('keydown', event => {
-    if (event.key === 'Enter' && !event.shiftKey) {
+    if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
       event.preventDefault();
       document.querySelector('#room-composer')?.requestSubmit();
     }
@@ -1654,62 +1733,62 @@ if (composerMessageInput) {
 document.querySelector('#room-composer')?.addEventListener('submit', async event => {
   event.preventDefault();
   const messageInput = document.querySelector('#room-message');
-  const sendBtn = document.querySelector('#send-msg-btn');
   const content = messageInput.value.trim();
-  if (!content || !currentRoomCode) return;
+  if (!content || !currentRoomCode || document.querySelector('#send-msg-btn').disabled) return;
+  messageInput.value = '';
+  messageInput.style.height = 'auto';
+  await sendMessage(content);
+});
+
+async function sendMessage(content, retryId) {
+  const sendBtn = document.querySelector('#send-msg-btn');
+  if (!currentRoomCode || sendBtn.disabled) return;
+  const roomId = currentRoomCode;
   const clientCreatedAt = Date.now();
 
   if (sendBtn) {
     sendBtn.disabled = true;
     sendBtn.classList.add('is-loading');
   }
-  messageInput.value = '';
-  messageInput.style.height = 'auto';
-
   try {
     if (currentConnectionMode === 'lan') {
       await sendLocalMessage(currentRoomCode, content, getSenderName(), window.loopFlowUserId);
     } else {
-      const user = await ensureAnonymousUser();
-      if (firebaseReady && db && user) {
-      await addDoc(collection(db, 'rooms', currentRoomCode, 'messages'), {
-        roomId: currentRoomCode,
+      const user = await cloud.ensureAnonymousUser();
+      if (currentRoomCode !== roomId) return;
+      if (!user) throw new Error('Unable to connect. Retry your message.');
+      await cloud.addDoc(cloud.collection(cloud.db, 'rooms', roomId, 'messages'), {
+        roomId,
         senderId: user.uid,
         senderName: getSenderName(),
         type: 'text',
         content,
-        createdAt: serverTimestamp(),
+        createdAt: cloud.serverTimestamp(),
         clientCreatedAt
       });
-      } else {
-        renderMessages([...latestRoomMessages, {
-          id: `local-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-          senderId: window.loopFlowUserId,
-          senderName: 'You',
-          content,
-          createdAt: clientCreatedAt,
-          clientCreatedAt
-        }]);
-      }
+    }
+    if (retryId) {
+      failedMessages.delete(retryId);
+      renderMessages(latestRoomMessages);
     }
   } catch (error) {
-    if (!messageInput.value) {
-      messageInput.value = content;
-      messageInput.style.height = 'auto';
-    }
+    if (currentRoomCode !== roomId) return;
+    const id = retryId || makeClientId();
+    failedMessages.set(id, { id, type: 'failed', content, createdAt: clientCreatedAt });
+    renderMessages(latestRoomMessages);
     showToast(firebaseErrorMessage(error, 'Message could not be sent'));
   } finally {
     if (sendBtn) {
       sendBtn.disabled = false;
       sendBtn.classList.remove('is-loading');
     }
-    messageInput.focus({ preventScroll: true });
+    if (modal.hidden && !compactRoom.matches) composerMessageInput.focus({ preventScroll: true });
     requestAnimationFrame(() => {
       const messagesList = document.querySelector('#room-messages');
       if (messagesList) messagesList.scrollTop = messagesList.scrollHeight;
     });
   }
-});
+}
 
 // File Upload Handler
 const uploadMenuToggle = document.querySelector('#upload-menu-toggle');
@@ -1754,22 +1833,27 @@ document.querySelector('#room-folder')?.addEventListener('change', async event =
 let awaitingUploadChoice = false;
 let uploadShortcutTimer = null;
 document.addEventListener('keydown', event => {
-  const target = event.target;
   const key = event.key.toLowerCase();
-  const isEditing = target instanceof HTMLElement && (
-    target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)
-  );
+  if (key === 'escape' && (awaitingUploadChoice || uploadPickerMenu?.hidden === false)) {
+    clearTimeout(uploadShortcutTimer);
+    awaitingUploadChoice = false;
+    uploadPickerMenu.hidden = true;
+    uploadMenuToggle.setAttribute('aria-expanded', 'false');
+    uploadMenuToggle.focus();
+    event.stopImmediatePropagation();
+    return;
+  }
   if (currentRoomCode && !(modal && !modal.hidden) && event.ctrlKey && !event.altKey && !event.metaKey) {
-    if (key === 'd') {
+    if (key === 'd' && isRoomHost) {
       event.preventDefault();
       event.stopImmediatePropagation();
-      clearRoomContent();
+      document.querySelector('#clear-room-btn')?.click();
       return;
     }
     if (key === 'l') {
       event.preventDefault();
       event.stopImmediatePropagation();
-      leaveRoom();
+      requestLeaveRoom();
       return;
     }
   }
@@ -1794,13 +1878,12 @@ document.addEventListener('keydown', event => {
     }, 650);
     return;
   }
-  if (isEditing || modal && !modal.hidden || !currentRoomCode) return;
 });
 
 let currentUploadController = null;
 let uploadCancelled = false;
 let uploadSessionId = 0;
-let cancelledUploadMessage = null;
+const pendingCancellations = new Map();
 let cancelledUploadMessages = [];
 
 async function markActiveUploadCancelled() {
@@ -1827,71 +1910,36 @@ async function markActiveUploadCancelled() {
     senderName: getSenderName()
   };
 
-  cancelledUploadMessage = cancelledMessage;
-  cancelledUploadMessages.push(cancelledMessage);
+  pendingCancellations.set(cancelledMessage.cancelId, cancelledMessage);
   activeUploadMessage = null;
+  activeUploadMessages = [];
+  uploadSessionId++;
+  renderMessages(latestRoomMessages);
 
   // Store the cancellation record in the room timeline. Uploaded file objects
   // remain untouched; the path list only controls chat rendering.
   try {
     if (currentConnectionMode === 'lan') {
       await sendLocalMessage(currentRoomCode, '', cancelledMessage.senderName, cancelledMessage.senderId, cancelledMessage);
-    } else if (firebaseReady && db && currentRoomCode) {
-      const user = await ensureAnonymousUser();
+    } else if (cloud.firebaseReady && cloud.db && currentRoomCode) {
+      const user = await cloud.ensureAnonymousUser();
       if (user) {
         const { id, ...record } = cancelledMessage;
-        await addDoc(collection(db, 'rooms', currentRoomCode, 'messages'), {
+        await cloud.addDoc(cloud.collection(cloud.db, 'rooms', currentRoomCode, 'messages'), {
           ...record,
           senderId: user.uid,
           roomId: currentRoomCode,
-          createdAt: serverTimestamp(),
+          createdAt: cloud.serverTimestamp(),
           clientCreatedAt: cancelledMessage.clientCreatedAt || Date.now()
         });
       }
     }
   } catch (error) {
+    pendingCancellations.delete(cancelledMessage.cancelId);
+    renderMessages(latestRoomMessages);
     showToast(firebaseErrorMessage(error, 'Canceled upload could not be saved'));
   }
 
-  const list = document.querySelector('#room-messages');
-  const bubble = list?.querySelector(`[data-upload-id="${activeUploadMessage.uploadId || 'active'}"]`) || list?.querySelector('[data-message-id="active-upload"]');
-
-  if (bubble) {
-    bubble.dataset.messageId = 'cancelled-upload';
-    bubble.classList.add('upload-cancelled');
-
-    const cancelButton = bubble.querySelector('#timeline-cancel-upload-btn');
-    cancelButton?.remove();
-
-    const statusText = bubble.querySelector('.upload-bubble-size');
-    if (statusText) {
-      statusText.textContent = cancelledMessage.type === 'uploading-folder'
-        ? `${cancelledMessage.completedFiles || 0} of ${cancelledMessage.totalFiles || 0} files · Canceled`
-        : 'Canceled';
-    }
-
-    const iconContainer = bubble.querySelector('.upload-bubble-icon');
-    if (iconContainer) {
-      iconContainer.innerHTML = '<i data-lucide="circle-x"></i>';
-      window.lucide?.createIcons({ attrs: { 'stroke-width': 1.8 } });
-    }
-
-    const progressBar = bubble.querySelector('#timeline-upload-progress');
-    if (progressBar) progressBar.style.width = '0%';
-
-    const progressContainer = bubble.querySelector('.upload-bubble-progress');
-    progressContainer?.classList.add('upload-progress-cancelled');
-
-    const percentage = bubble.querySelector('#timeline-upload-percent');
-    if (percentage) {
-      percentage.textContent = 'Canceled';
-      percentage.classList.add('upload-bubble-cancelled-label');
-    }
-
-    bubble.querySelector('.upload-timeline-bubble')?.classList.add('upload-cancelled');
-  }
-
-  uploadSessionId++;
 }
 
 function updateUploadProgressUI(progress) {
@@ -1922,9 +1970,10 @@ function getFileIcon(fileName = '', fileType = '') {
 
 async function uploadFiles(files) {
   if (!currentRoomCode || !files || files.length === 0) return;
-  if (currentUploadController) return;
+  if (currentUploadController) return showToast('An upload is in progress. Finish or cancel it before adding more files.');
 
   const uploadFilesList = Array.from(files);
+  if (uploadFilesList.some(file => file.size > MAX_FILE_SIZE)) return showToast(FILE_LIMIT_MESSAGE);
   const firstRelativePath = uploadFilesList.find(file => file.webkitRelativePath)?.webkitRelativePath || '';
   const folderName = firstRelativePath.split('/')[0] || '';
   const folderBatch = Boolean(folderName) && uploadFilesList.every(file => file.webkitRelativePath?.startsWith(`${folderName}/`));
@@ -1982,14 +2031,15 @@ async function uploadFiles(files) {
               : Math.round(((completedFiles + fileProgress / 100) / uploadFilesList.length) * 100))
           : fileProgress;
 
-        activeUploadMessage.progress = overallProgress;
+        // The last byte can arrive before the room metadata is saved.
+        activeUploadMessage.progress = Math.min(99, overallProgress);
         if (folderBatch) activeUploadMessage.completedFiles = completedFiles;
-        updateUploadProgressUI(overallProgress);
+        updateUploadProgressUI(activeUploadMessage.progress);
       };
 
       const upload = currentConnectionMode === 'lan'
         ? uploadLocalFile(currentRoomCode, file, window.loopFlowUserId, getSenderName(), onProgress, signal)
-        : uploadRoomFile(currentRoomCode, file, onProgress, signal, window.loopFlowUserId, getSenderName(), clientCreatedAt);
+        : cloud.uploadRoomFile(currentRoomCode, file, onProgress, signal, window.loopFlowUserId, getSenderName(), clientCreatedAt);
 
       let uploadResult;
       try {
@@ -2022,6 +2072,7 @@ async function uploadFiles(files) {
         activeUploadMessage.progress = totalBytes
           ? Math.round((completedBytes / totalBytes) * 100)
           : Math.round((completedFiles / uploadFilesList.length) * 100);
+        if (completedFiles < uploadFilesList.length) activeUploadMessage.progress = Math.min(99, activeUploadMessage.progress);
         updateUploadProgressUI(activeUploadMessage.progress);
       }
 
@@ -2034,7 +2085,6 @@ async function uploadFiles(files) {
     if (error?.name !== 'AbortError' && !signal.aborted && !uploadCancelled) {
       showToast(firebaseErrorMessage(error, 'File upload failed'));
     }
-    activeUploadMessage = null;
   } finally {
     if (sessionId === uploadSessionId) {
       const completedPaths = activeUploadMessages
@@ -2151,44 +2201,48 @@ async function collectDroppedFiles(items) {
   return files;
 }
 
-// Mobile Navigation Toggle
-document.querySelector('#mobile-menu-toggle')?.addEventListener('click', () => {
-  const navLinks = document.querySelector('#nav-links');
-  navLinks?.classList.toggle('is-open');
-});
+const roomTabs = [...document.querySelectorAll('.chat-mobile-tabs .tab-btn')];
+const compactRoom = matchMedia('(max-width: 768px)');
 
-// Mobile Tabs Switcher in Chat View
-document.querySelectorAll('.chat-mobile-tabs .tab-btn').forEach(btn => {
-  btn.addEventListener('click', () => {
-    const targetTab = btn.getAttribute('data-tab');
-    document.querySelectorAll('.chat-mobile-tabs .tab-btn').forEach(b => b.classList.remove('active'));
-    btn.classList.add('active');
-
-    const workspace = btn.closest('#chat-view')?.querySelector('.chat-workspace') || document.querySelector('.chat-workspace');
-    if (workspace) {
-      workspace.setAttribute('data-active-tab', targetTab);
+function selectRoomTab(name) {
+  for (const tab of roomTabs) {
+    const selected = tab.dataset.tab === name;
+    tab.setAttribute('aria-selected', String(selected));
+    tab.tabIndex = selected ? 0 : -1;
+    tab.classList.toggle('active', selected);
+    const panel = document.getElementById(tab.getAttribute('aria-controls'));
+    if (!panel) continue;
+    panel.classList.toggle('active', selected);
+    if (compactRoom.matches) {
+      panel.setAttribute('role', 'tabpanel');
+      panel.setAttribute('aria-labelledby', tab.id);
+    } else {
+      panel.removeAttribute('role');
+      panel.removeAttribute('aria-labelledby');
     }
-
-    document.querySelectorAll('.chat-workspace .tab-content').forEach(content => {
-      if (content.getAttribute('data-tab-content') === targetTab) {
-        content.classList.add('active');
-      } else {
-        content.classList.remove('active');
-      }
+  }
+  const messages = document.querySelector('#room-messages');
+  if (messages?.dataset.unread && (name === 'chat' || !compactRoom.matches)) {
+    requestAnimationFrame(() => {
+      messages.scrollTop = messages.scrollHeight;
+      delete messages.dataset.unread;
     });
+  }
+}
+
+roomTabs.forEach((tab, index) => {
+  tab.addEventListener('click', () => selectRoomTab(tab.dataset.tab));
+  tab.addEventListener('keydown', event => {
+    const next = { Home: 0, End: 1, ArrowLeft: 1 - index, ArrowRight: 1 - index }[event.key];
+    if (!Number.isInteger(next)) return;
+    event.preventDefault();
+    roomTabs[next].focus();
+    selectRoomTab(roomTabs[next].dataset.tab);
   });
 });
+compactRoom.addEventListener('change', () => selectRoomTab('chat'));
 
 // Event Listeners
-const heroJoinInput = document.querySelector('#hero-join-code');
-if (heroJoinInput) {
-  heroJoinInput.addEventListener('input', () => { heroJoinInput.value = heroJoinInput.value.replace(/\D/g, '').slice(0, 6); });
-  heroJoinInput.addEventListener('keydown', event => {
-    if (event.key === 'Enter' && heroJoinInput.value.length === 6) {
-      openChat(heroJoinInput.value);
-    }
-  });
-}
 document.querySelectorAll('[data-action="create"]').forEach(button => button.addEventListener('click', openCreateRoom));
 document.querySelectorAll('[data-action="join"]').forEach(button => button.addEventListener('click', openJoinRoom));
 document.querySelector('#modal-close')?.addEventListener('click', closeModal);
@@ -2200,44 +2254,58 @@ const savedTheme = localStorage.getItem('loopflow_theme');
 if (savedTheme === 'dark') document.documentElement.classList.add('dark');
 
 document.querySelectorAll('#theme-toggle, #chat-theme-toggle').forEach(btn => {
-  btn?.addEventListener('click', () => {
+  btn.setAttribute('aria-pressed', String(document.documentElement.classList.contains('dark')));
+  btn.addEventListener('click', () => {
     const isDark = document.documentElement.classList.toggle('dark');
+    btn.setAttribute('aria-pressed', String(isDark));
     localStorage.setItem('loopflow_theme', isDark ? 'dark' : 'light');
   });
 });
 
-// Direct link join room via URL query
-const roomParams = new URLSearchParams(location.search);
-const directRoomCode = roomParams.get('room')?.replace(/\D/g, '').slice(0, 6);
-if (directRoomCode?.length === 6) {
-  const isCreator = roomParams.get('creator') === '1';
-  if (isChatPage && lanMode) {
-    openChat(directRoomCode, { creator: isCreator, mode: 'lan' });
-  } else if (isChatPage && isCreator) {
-    openChat(directRoomCode, { creator: true });
-  } else if (isChatPage) {
-    joinRoom(directRoomCode)
-      .then(() => openChat(directRoomCode))
-      .catch(error => {
-        const errorMsg = firebaseErrorMessage(error, 'Could not join room');
-        showToast(errorMsg);
-        const statusText = document.querySelector('#chat-status-text');
-        if (statusText) statusText.textContent = errorMsg;
-        const messagesList = document.querySelector('#room-messages');
-        if (messagesList) {
-          messagesList.innerHTML = `
-            <div class="room-empty">
-              <i data-lucide="shield-alert" class="room-empty-icon" style="color: var(--danger, #ef4444); width: 36px; height: 36px;"></i>
-              <b style="color: var(--danger, #ef4444);">${escapeHtml(errorMsg)}</b>
-              <p>LoopFlow rooms support up to 2 devices at a time.</p>
-              <a href="/" class="button button-outline button-small" style="margin-top: 14px;">Return to Home</a>
-            </div>
-          `;
-          window.lucide?.createIcons();
-        }
-        setTimeout(() => location.replace('/'), 4000);
-      });
-  } else {
-    location.replace(chatUrl(directRoomCode));
+function showRoomError(message) {
+  stopLocalRoom?.();
+  stopMessages?.();
+  stopFiles?.();
+  stopRoomPresence?.();
+  clearInterval(roomCountdownInterval);
+  cloud?.closeDirectRoom();
+  currentRoomCode = null;
+  isRoomHost = false;
+  closeModal();
+  chatView.inert = false;
+  chatView.innerHTML = `<section class="room-empty" role="alert">
+    <b>${escapeHtml(message)}</b>
+    <a class="button button-primary" href="${homeUrl()}">Return home</a>
+    <button class="button button-outline" id="retry-room">Try again</button>
+  </section>`;
+  document.querySelector('#retry-room').onclick = () => location.reload();
+}
+
+async function startRoom() {
+  const params = new URLSearchParams(location.search);
+  const code = params.get('room')?.replace(/\s/g, '');
+  if (!/^\d{6}$/.test(code || '')) {
+    if (isChatPage) location.replace(homeUrl());
+    else if (params.has('room')) openJoinRoom();
+    return;
+  }
+  if (!isChatPage) {
+    location.replace(chatUrl(code) + (lanMode ? '&mode=lan' : ''));
+    return;
+  }
+  const creator = params.get('creator') === '1';
+  try {
+    if (!lanMode) {
+      await loadCloud();
+      const joined = await cloud.joinRoom(code);
+      const owner = joined?.room?.ownerId;
+      const isOwner = owner ? owner === (await cloud.ensureAnonymousUser())?.uid : creator;
+      openChat(code, { creator: isOwner });
+    } else {
+      openChat(code, { creator });
+    }
+  } catch (error) {
+    showRoomError(firebaseErrorMessage(error, 'Could not join room.'));
   }
 }
+void startRoom();

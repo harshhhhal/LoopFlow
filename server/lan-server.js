@@ -31,7 +31,7 @@ function snapshot(room) { return { roomId: room.id, expiresAt: room.expiresAt, l
 function getRoom(id, response) { const room = rooms.get(id); if (!room || room.expiresAt <= Date.now()) { if (room) rooms.delete(id); json(response, 404, { error: 'This local room has expired.' }); return null; } return room; }
 function body(request) { return new Promise((resolve, reject) => { let raw = ''; request.on('data', chunk => { raw += chunk; if (raw.length > MAX_BODY) reject(new Error('File is too large for this temporary room.')); }); request.on('end', () => { try { resolve(raw ? JSON.parse(raw) : {}); } catch { reject(new Error('Invalid request.')); } }); request.on('error', reject); }); }
 
-const server = http.createServer(async (request, response) => {
+export const server = http.createServer(async (request, response) => {
   if (request.method === 'OPTIONS') { response.writeHead(204, { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET,POST,DELETE,OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type' }); return response.end(); }
   const url = new URL(request.url, `http://${request.headers.host}`);
   try {
@@ -47,21 +47,37 @@ const server = http.createServer(async (request, response) => {
     if (match) {
       const room = getRoom(match[1], response); if (!room) return;
       const action = match[2];
-      if (!action && request.method === 'GET') { if (url.searchParams.get('join') === '1') room.activeUsers = Math.max(room.activeUsers, 2); broadcast(room, 'room', snapshot(room)); return json(response, 200, snapshot(room)); }
+      if (!action && request.method === 'GET') return json(response, 200, snapshot(room));
       if (!action && request.method === 'DELETE') { broadcast(room, 'expired', { status: 'deleted' }); rooms.delete(match[1]); return json(response, 200, { success: true }); }
       if (action === 'clear' && request.method === 'POST') { room.messages = []; room.files = []; broadcast(room, 'clear', { cleared: true }); broadcast(room, 'room', snapshot(room)); return json(response, 200, snapshot(room)); }
       if (action === 'events' && request.method === 'GET') {
         response.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive', 'Access-Control-Allow-Origin': '*' });
-        room.clients.add(response); response.write(`event: room\ndata: ${JSON.stringify(snapshot(room))}\n\n`); request.on('close', () => { if (!room.clients.delete(response)) return; room.activeUsers = Math.max(1, room.activeUsers - 1); broadcast(room, 'room', snapshot(room)); }); return;
+        const updatePresence = () => {
+          room.activeUsers = Math.max(1, room.clients.size);
+          broadcast(room, 'room', snapshot(room));
+        };
+        room.clients.add(response);
+        updatePresence();
+        response.on('close', () => {
+          room.clients.delete(response);
+          updatePresence();
+        });
+        return;
       }
       const data = await body(request);
-      if (action === 'messages' && request.method === 'POST') { const message = data.message && typeof data.message === 'object' ? data.message : { type: 'text', content: String(data.content || '').slice(0, 10000) }; room.messages.push({ ...message, id: crypto.randomUUID(), senderId: data.senderId || 'local', senderName: data.senderName || 'Device', createdAt: Date.now() }); broadcast(room, 'room', snapshot(room)); return json(response, 201, snapshot(room)); }
-      if (action === 'files' && request.method === 'POST') { const file = { id: crypto.randomUUID(), fileName: String(data.name || 'file'), filePath: String(data.path || data.name || 'file'), fileType: String(data.type || ''), fileSize: Number(data.size || 0), fileURL: data.data, senderId: data.senderId || 'local', uploadedAt: Date.now() }; room.files.unshift(file); room.messages.push({ ...file, senderName: data.senderName || 'Device', type: 'file', createdAt: Date.now() }); broadcast(room, 'room', snapshot(room)); return json(response, 201, snapshot(room)); }
+      if (action === 'messages' && request.method === 'POST') {
+        if (String(data.content || '').length > 10000) return json(response, 413, { error: 'Local messages can contain up to 10,000 characters.' });
+        const message = data.message && typeof data.message === 'object' ? data.message : { type: 'text', content: String(data.content || '') }; room.messages.push({ ...message, id: crypto.randomUUID(), senderId: data.senderId || 'local', senderName: data.senderName || 'Device', createdAt: Date.now() }); broadcast(room, 'room', snapshot(room)); return json(response, 201, snapshot(room)); }
+      if (action === 'files' && request.method === 'POST') {
+        if (Number(data.size) > 50 * 1024 * 1024) return json(response, 413, { error: 'Each file can be up to 50 MiB.' });
+        const file = { id: crypto.randomUUID(), fileName: String(data.name || 'file'), filePath: String(data.path || data.name || 'file'), fileType: String(data.type || ''), fileSize: Number(data.size || 0), fileURL: data.data, senderId: data.senderId || 'local', uploadedAt: Date.now() }; room.files.unshift(file); room.messages.push({ ...file, senderName: data.senderName || 'Device', type: 'file', createdAt: Date.now() }); broadcast(room, 'room', snapshot(room)); return json(response, 201, snapshot(room)); }
     }
     const relative = url.pathname === '/' ? 'index.html' : url.pathname === '/chat' ? 'chat.html' : url.pathname === '/admin' ? 'admin.html' : url.pathname.slice(1);
     const filePath = normalize(join(ROOT, relative)); if (!filePath.startsWith(ROOT)) return json(response, 403, { error: 'Not found.' });
     await stat(filePath); response.writeHead(200, { 'Content-Type': mime[extname(filePath)] || 'application/octet-stream', 'Cache-Control': 'no-store' }); createReadStream(filePath).pipe(response);
   } catch (error) { json(response, error.message.includes('large') ? 413 : 400, { error: error.message || 'Request failed.' }); }
 });
-server.listen(PORT, '0.0.0.0', () => console.log(`LoopFlow LAN is ready: http://${localAddress()}:${PORT}`));
+server.listen(PORT, process.env.LOOPFLOW_HOST || '0.0.0.0', () => {
+  console.log(`LoopFlow LAN is ready: http://${process.env.LOOPFLOW_HOST || localAddress()}:${server.address().port}`);
+});
 setInterval(() => { const now = Date.now(); for (const [id, room] of rooms) if (room.expiresAt <= now) { broadcast(room, 'expired', {}); rooms.delete(id); } }, 60_000).unref();

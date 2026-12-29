@@ -1,8 +1,7 @@
-import { firebaseReady, db, ensureAnonymousUser, firebaseConfig } from './firebase.js';
+import { firebaseReady, db, ensureAnonymousUser } from './firebase.js';
 import { doc, getDoc, getDocs, collection, onSnapshot, setDoc, updateDoc, deleteDoc, serverTimestamp, Timestamp, runTransaction } from 'https://www.gstatic.com/firebasejs/11.3.0/firebase-firestore.js';
 
 const ROOM_LIFETIME_MS = 30 * 60 * 1000;
-let roomAuthUser = null;
 
 export function roomLifetimeMs(minutes = 30) {
   const value = Number(minutes);
@@ -28,7 +27,6 @@ export async function createRoom(roomId, lifetimeMinutes = 30) {
   try {
     const user = await ensureAnonymousUser();
     if (!user) throw new Error('Could not sign in to Firebase. Please try again.');
-    roomAuthUser = user;
     const expiresAt = Timestamp.fromMillis(Date.now() + roomLifetimeMs(lifetimeMinutes));
     await setDoc(doc(db, 'rooms', roomId), {
       roomId,
@@ -48,11 +46,11 @@ export async function createRoom(roomId, lifetimeMinutes = 30) {
   }
 }
 
-export async function joinRoom(roomId) {
+export async function joinRoom(roomId, { preview = false } = {}) {
   if (!firebaseReady) return { roomId, mode: 'demo' };
   const deviceId = getClientDeviceId();
   try {
-    roomAuthUser = await ensureAnonymousUser();
+    await ensureAnonymousUser();
     const roomRef = doc(db, 'rooms', roomId);
     let joinedRoom;
     await runTransaction(db, async transaction => {
@@ -72,7 +70,7 @@ export async function joinRoom(roomId) {
       }
 
       const updatedDevices = isAlreadyMember ? currentDevices : [...currentDevices, deviceId];
-      transaction.update(roomRef, {
+      if (!preview) transaction.update(roomRef, {
         devices: updatedDevices,
         activeUsers: updatedDevices.length
       });
@@ -108,34 +106,15 @@ export async function leaveRoomPresence(roomId) {
 
 export async function deleteRoom(roomId) {
   if (!firebaseReady || !db) return;
-  try {
-    const roomRef = doc(db, 'rooms', roomId);
-    await setDoc(roomRef, { status: 'deleted', activeUsers: 0 }, { merge: true }).catch(() => {});
-    await deleteDoc(roomRef).catch(() => {});
-  } catch (err) {
-    console.warn('Could not delete room:', err);
-  }
-}
-
-// pagehide cannot wait for Firestore SDK promises to finish. A small keepalive
-// REST request gives the browser a chance to complete the host's room deletion.
-export function deleteRoomOnPageHide(roomId) {
-  if (!firebaseReady || !roomAuthUser) {
-    void deleteRoom(roomId);
-    return;
-  }
-  try {
-    void roomAuthUser.getIdToken().then(token => fetch(
-      `https://firestore.googleapis.com/v1/projects/${firebaseConfig.projectId}/databases/(default)/documents/rooms/${roomId}`,
-      { method: 'DELETE', headers: { Authorization: `Bearer ${token}` }, keepalive: true }
-    )).catch(() => {});
-  } catch {}
+  const roomRef = doc(db, 'rooms', roomId);
+  await updateDoc(roomRef, { status: 'deleted', activeUsers: 0 });
+  await deleteDoc(roomRef);
 }
 
 export async function clearRoomData(roomId) {
   if (!firebaseReady || !db) return;
   const user = await ensureAnonymousUser();
-  if (!user) return;
+  if (!user) throw new Error('Could not sign in to clear this room.');
   for (const child of ['messages', 'files']) {
     const snapshot = await getDocs(collection(db, 'rooms', roomId, child));
     await Promise.all(snapshot.docs.map(item => deleteDoc(item.ref)));

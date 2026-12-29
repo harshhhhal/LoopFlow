@@ -229,6 +229,10 @@
       <button type="button" class="danger" data-manage="delete">Delete retained data</button>
     </div>
   </dialog>
-  <script type="module" src="js/admin.js"></script>
+  <script type="module">
+    import('./js/admin.js').catch(() => {
+      document.querySelector('#admin-status').textContent = 'Could not load sign-in. Check your connection and reload.';
+    });
+  </script>
 </body>
 </html>

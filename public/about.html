@@ -194,7 +194,11 @@
       <a href="https://github.com/harshhhhal/LoopFlow" target="_blank" rel="noopener noreferrer">View on GitHub</a>
     </footer>
   </div>
-  <script>window.lucide?.createIcons(); document.querySelector('#theme-toggle')?.addEventListener('click', () => { const isDark = document.documentElement.classList.toggle('dark'); localStorage.setItem('loopflow_theme', isDark ? 'dark' : 'light'); });</script>
+  <script>window.lucide?.createIcons(); const themeToggle = document.querySelector('#theme-toggle');
+    themeToggle.setAttribute('aria-pressed', String(document.documentElement.classList.contains('dark')));
+    themeToggle.addEventListener('click', () => {
+      const isDark = document.documentElement.classList.toggle('dark');
+      themeToggle.setAttribute('aria-pressed', String(isDark)); localStorage.setItem('loopflow_theme', isDark ? 'dark' : 'light'); });</script>
 </body>
 
 </html>
