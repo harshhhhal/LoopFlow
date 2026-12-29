@@ -1,6 +1,6 @@
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.3.0/firebase-app.js';
 import { getAuth, GoogleAuthProvider, getRedirectResult, onAuthStateChanged, signInWithPopup, signInWithRedirect, signOut } from 'https://www.gstatic.com/firebasejs/11.3.0/firebase-auth.js';
-import { getFunctions, httpsCallable } from 'https://www.gstatic.com/firebasejs/11.3.0/firebase-functions.js';
+import { collection, collectionGroup, getCountFromServer, getFirestore, query, Timestamp, where } from 'https://www.gstatic.com/firebasejs/11.3.0/firebase-firestore.js';
 import { firebaseConfig, firebaseReady } from './firebase.js';
 
 const signInPanel = document.querySelector('#admin-signin');
@@ -17,11 +17,16 @@ const periodLabels = {
   month: 'Last 30 days',
   year: 'Last 365 days'
 };
+const periodDays = { today: 1, week: 7, month: 30, year: 365 };
+const adminEmails = new Set([
+  'harshal6805@gmail.com',
+  'neonone739@gmail.com'
+]);
 
 let activePeriod = 'today';
 let requestNumber = 0;
 let adminAuth;
-let loadMetrics;
+let firestoreDb;
 
 function showError(message) {
   errorMessage.textContent = message;
@@ -35,14 +40,52 @@ function setPeriod(period) {
   });
 }
 
+function isAuthorizedAdmin(user) {
+  return user.emailVerified
+    && adminEmails.has(String(user.email || '').toLowerCase())
+    && user.providerData.some(provider => provider.providerId === 'google.com');
+}
+
+async function loadMetrics(period) {
+  const days = periodDays[period];
+  const now = new Date();
+  const today = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  const start = new Date(today.getTime() - (days - 1) * 24 * 60 * 60 * 1000);
+  const startTime = Timestamp.fromDate(start);
+  const endTime = Timestamp.fromDate(now);
+  const range = field => [
+    where(field, '>=', startTime),
+    where(field, '<=', endTime)
+  ];
+
+  const queries = [
+    query(collection(firestoreDb, 'analyticsUsers'), ...range('firstSeenAt')),
+    query(collection(firestoreDb, 'rooms'), ...range('createdAt')),
+    query(collectionGroup(firestoreDb, 'files'), ...range('uploadedAt')),
+    query(collectionGroup(firestoreDb, 'messages'), where('type', '==', 'text'), ...range('createdAt'))
+  ];
+  const counts = await Promise.all(queries.map(item => getCountFromServer(item)));
+
+  return {
+    totals: {
+      users: counts[0].data().count,
+      roomsCreated: counts[1].data().count,
+      filesTransferred: counts[2].data().count,
+      messagesExchanged: counts[3].data().count
+    },
+    startDay: start.toISOString().slice(0, 10),
+    endDay: today.toISOString().slice(0, 10)
+  };
+}
+
 async function refreshMetrics() {
-  if (!loadMetrics) return;
+  if (!firestoreDb) return;
   const thisRequest = ++requestNumber;
   errorMessage.hidden = true;
   rangeLabel.textContent = `Loading ${periodLabels[activePeriod].toLowerCase()}…`;
 
   try {
-    const { data } = await loadMetrics({ period: activePeriod });
+    const data = await loadMetrics(activePeriod);
     if (thisRequest !== requestNumber) return;
     for (const metric of metricFields) {
       const value = Number(data.totals?.[metric]);
@@ -52,12 +95,9 @@ async function refreshMetrics() {
     rangeLabel.textContent = `${periodLabels[activePeriod]} · ${data.startDay} – ${data.endDay} (UTC)`;
   } catch (error) {
     if (thisRequest !== requestNumber) return;
-    if (error.code === 'functions/permission-denied' || error.code === 'functions/unauthenticated') {
-      statusMessage.textContent = 'This Google account is not authorized to view the dashboard.';
-      await signOut(adminAuth);
-      return;
-    }
-    showError(error.message || 'Could not load metrics. Please try again.');
+    showError(error.code === 'permission-denied'
+      ? 'Firestore denied the metrics query. Deploy the updated rules and confirm this Google account is allowlisted.'
+      : error.message || 'Could not load metrics. Please try again.');
     rangeLabel.textContent = '';
   }
 }
@@ -108,13 +148,18 @@ periodButtons.forEach(button => button.addEventListener('click', () => {
 if (firebaseReady) {
   const adminApp = initializeApp(firebaseConfig, 'loopflow-admin');
   adminAuth = getAuth(adminApp);
-  loadMetrics = httpsCallable(getFunctions(adminApp), 'getAdminMetrics');
+  firestoreDb = getFirestore(adminApp);
   getRedirectResult(adminAuth).then(() => {
     onAuthStateChanged(adminAuth, async user => {
       if (!user) {
         dashboard.hidden = true;
         signInPanel.hidden = false;
         signInButton.hidden = false;
+        return;
+      }
+      if (!isAuthorizedAdmin(user)) {
+        statusMessage.textContent = 'This Google account is not authorized to view the dashboard.';
+        await signOut(adminAuth);
         return;
       }
       statusMessage.textContent = 'Checking admin access…';

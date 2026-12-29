@@ -200,13 +200,13 @@ firebase deploy --only firestore:rules,storage
 
 ### Admin Dashboard
 
-The private dashboard is available at `/admin`. Enable **Google** under Firebase Authentication → Sign-in method, add the deployed domain to Authorized domains, and deploy the Functions and Firestore rules:
+The private dashboard is available at `/admin` and does not require Cloud Functions or the Blaze plan. Enable **Google** under Firebase Authentication → Sign-in method, add the deployed domain to Authorized domains, and deploy the Firestore rules and indexes:
 
 ```bash
-firebase deploy --only functions,firestore:rules
+firebase deploy --only firestore:rules,firestore:indexes
 ```
 
-Only verified Google accounts matching the allowlist in `functions/index.js` can retrieve metrics. The dashboard reports anonymous accounts created, Firebase files transferred, messages exchanged, and rooms created for today, the last 7 days, the last 30 days, or the last 365 days. Counts are recorded from deployment onward; expired room data from before deployment cannot be reconstructed. Reporting periods use UTC calendar days.
+Only verified Google accounts matching the allowlist in `firestore.rules` can query metrics. The dashboard counts anonymous accounts first seen by the app, file records, text messages, and room records still present in Firestore for today, the last 7 days, the last 30 days, or the last 365 days. Counts use UTC calendar days. Since rooms and their contents can be deleted, this does not provide complete historical totals; older deleted activity cannot be recovered.
 
 **Option B: Vercel**
 ```bash

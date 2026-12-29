@@ -1,6 +1,6 @@
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.3.0/firebase-app.js';
 import { getAuth, signInAnonymously } from 'https://www.gstatic.com/firebasejs/11.3.0/firebase-auth.js';
-import { getFirestore } from 'https://www.gstatic.com/firebasejs/11.3.0/firebase-firestore.js';
+import { doc, getFirestore, runTransaction, serverTimestamp } from 'https://www.gstatic.com/firebasejs/11.3.0/firebase-firestore.js';
 import { getStorage } from 'https://www.gstatic.com/firebasejs/11.3.0/firebase-storage.js';
 
 // Paste the Firebase Web App values from Project settings here.
@@ -25,7 +25,22 @@ export function ensureAnonymousUser() {
   if (!firebaseReady || !auth) return Promise.resolve(null);
   if (!anonymousUserPromise) {
     anonymousUserPromise = signInAnonymously(auth)
-      .then(({ user }) => user)
+      .then(async ({ user }) => {
+        if (db) {
+          try {
+            const userRef = doc(db, 'analyticsUsers', user.uid);
+            await runTransaction(db, async transaction => {
+              const userSnapshot = await transaction.get(userRef);
+              if (!userSnapshot.exists()) {
+                transaction.set(userRef, { firstSeenAt: serverTimestamp() });
+              }
+            });
+          } catch (error) {
+            console.warn('Could not record anonymous user analytics:', error);
+          }
+        }
+        return user;
+      })
       .catch(err => {
         anonymousUserPromise = null;
         console.warn('Firebase anonymous authentication failed:', err);

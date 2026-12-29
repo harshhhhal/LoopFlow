@@ -62,23 +62,23 @@
       <div class="admin-metrics" id="admin-metrics" aria-live="polite">
         <article class="admin-metric-card">
           <div class="admin-metric-icon"><i data-lucide="users-round"></i></div>
-          <span>Users</span><strong data-metric="users">—</strong><small>Anonymous accounts created</small>
+          <span>Users</span><strong data-metric="users">—</strong><small>Anonymous accounts first seen</small>
         </article>
         <article class="admin-metric-card">
           <div class="admin-metric-icon"><i data-lucide="files"></i></div>
-          <span>Files transferred</span><strong data-metric="filesTransferred">—</strong><small>Files added to Firebase rooms</small>
+          <span>Files transferred</span><strong data-metric="filesTransferred">—</strong><small>File records still in Firebase</small>
         </article>
         <article class="admin-metric-card">
           <div class="admin-metric-icon"><i data-lucide="messages-square"></i></div>
-          <span>Messages exchanged</span><strong data-metric="messagesExchanged">—</strong><small>Messages added to Firebase rooms</small>
+          <span>Messages exchanged</span><strong data-metric="messagesExchanged">—</strong><small>Text messages still in Firebase</small>
         </article>
         <article class="admin-metric-card">
           <div class="admin-metric-icon"><i data-lucide="door-open"></i></div>
-          <span>Rooms created</span><strong data-metric="roomsCreated">—</strong><small>Firebase rooms opened</small>
+          <span>Rooms created</span><strong data-metric="roomsCreated">—</strong><small>Room records still in Firebase</small>
         </article>
       </div>
       <p class="admin-error" id="admin-error" role="alert" hidden></p>
-      <p class="admin-data-note">Metrics are collected from deployment onward and use UTC calendar days. Earlier activity can't be recovered because rooms and their contents expire.</p>
+      <p class="admin-data-note">Counts use records still present in Firestore and UTC calendar days. Closed rooms and deleted messages or files can no longer be counted. Users are counted from when this tracker first sees their anonymous Firebase account.</p>
     </section>
   </main>
   <script type="module" src="admin.js"></script>
