@@ -1,6 +1,6 @@
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.3.0/firebase-app.js';
 import { getAuth, GoogleAuthProvider, getRedirectResult, onAuthStateChanged, signInWithPopup, signInWithRedirect, signOut } from 'https://www.gstatic.com/firebasejs/11.3.0/firebase-auth.js';
-import { collection, collectionGroup, getCountFromServer, getFirestore, query, Timestamp, where } from 'https://www.gstatic.com/firebasejs/11.3.0/firebase-firestore.js';
+import { collection, collectionGroup, getCountFromServer, getDocs, getFirestore, query, Timestamp, where } from 'https://www.gstatic.com/firebasejs/11.3.0/firebase-firestore.js';
 import { firebaseConfig, firebaseReady } from './firebase.js';
 
 const signInPanel = document.querySelector('#admin-signin');
@@ -48,20 +48,30 @@ async function loadMetrics(period) {
     where(field, '<=', endTime)
   ];
 
+  const userQuery = query(collection(firestoreDb, 'analyticsUsers'), ...range('firstSeenAt'));
+  const roomsQuery = query(collection(firestoreDb, 'rooms'), ...range('createdAt'));
   const queries = [
-    query(collection(firestoreDb, 'analyticsUsers'), ...range('firstSeenAt')),
-    query(collection(firestoreDb, 'rooms'), ...range('createdAt')),
     query(collectionGroup(firestoreDb, 'files'), ...range('uploadedAt')),
     query(collectionGroup(firestoreDb, 'messages'), where('type', '==', 'text'), ...range('createdAt'))
   ];
-  const counts = await Promise.all(queries.map(item => getCountFromServer(item)));
+  const [usersSnapshot, roomsSnapshot, filesCount, messagesCount] = await Promise.all([
+    getDocs(userQuery),
+    getDocs(roomsQuery),
+    getCountFromServer(queries[0]),
+    getCountFromServer(queries[1])
+  ]);
+  const userIds = new Set(usersSnapshot.docs.map(user => user.id));
+  for (const room of roomsSnapshot.docs) {
+    const ownerId = room.data().ownerId;
+    if (ownerId) userIds.add(ownerId);
+  }
 
   return {
     totals: {
-      users: counts[0].data().count,
-      roomsCreated: counts[1].data().count,
-      filesTransferred: counts[2].data().count,
-      messagesExchanged: counts[3].data().count
+      users: userIds.size,
+      roomsCreated: roomsSnapshot.size,
+      filesTransferred: filesCount.data().count,
+      messagesExchanged: messagesCount.data().count
     },
     startDay: start.toISOString().slice(0, 10),
     endDay: today.toISOString().slice(0, 10)

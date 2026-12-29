@@ -206,7 +206,7 @@ The private dashboard is available at `/admin` and does not require Cloud Functi
 firebase deploy --only firestore:rules,firestore:indexes
 ```
 
-Only verified Google accounts matching the allowlist in `firestore.rules` can query metrics. The dashboard counts anonymous accounts first seen by the app, file records, text messages, and room records still present in Firestore for today, the last 7 days, the last 30 days, or the last 365 days. Counts use UTC calendar days. Since rooms and their contents can be deleted, this does not provide complete historical totals; older deleted activity cannot be recovered.
+Only verified Google accounts matching the allowlist in `firestore.rules` can query metrics. The dashboard estimates unique users from retained room owners and accounts first seen by the app, and counts file records, text messages, and room records still present in Firestore for today, the last 7 days, the last 30 days, or the last 365 days. Counts use UTC calendar days. Since rooms and their contents can be deleted, this does not provide complete historical totals; older deleted activity cannot be recovered.
 
 **Option B: Vercel**
 ```bash
