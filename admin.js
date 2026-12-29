@@ -18,10 +18,6 @@ const periodLabels = {
   year: 'Last 365 days'
 };
 const periodDays = { today: 1, week: 7, month: 30, year: 365 };
-const adminEmails = new Set([
-  'harshal6805@gmail.com',
-  'neonone739@gmail.com'
-]);
 
 let activePeriod = 'today';
 let requestNumber = 0;
@@ -38,12 +34,6 @@ function setPeriod(period) {
   periodButtons.forEach(button => {
     button.setAttribute('aria-pressed', String(button.dataset.period === period));
   });
-}
-
-function isAuthorizedAdmin(user) {
-  return user.emailVerified
-    && adminEmails.has(String(user.email || '').toLowerCase())
-    && user.providerData.some(provider => provider.providerId === 'google.com');
 }
 
 async function loadMetrics(period) {
@@ -155,11 +145,6 @@ if (firebaseReady) {
         dashboard.hidden = true;
         signInPanel.hidden = false;
         signInButton.hidden = false;
-        return;
-      }
-      if (!isAuthorizedAdmin(user)) {
-        statusMessage.textContent = 'This Google account is not authorized to view the dashboard.';
-        await signOut(adminAuth);
         return;
       }
       statusMessage.textContent = 'Checking admin access…';
