@@ -69,72 +69,30 @@
           </div>
         </div>
 
-        <fieldset class="room-tour">
-          <legend>Explore a sample room</legend>
-          <div class="tour-switch">
-            <label><input type="radio" name="preview" value="chat" checked>Chat</label>
-            <label><input type="radio" name="preview" value="upload">Uploads</label>
-            <label><input type="radio" name="preview" value="files">Shared files</label>
-            <label><input type="radio" name="preview" value="info">Room info</label>
-          </div>
-          <div class="tour-window">
-            <div class="tour-bar">
-              <b>Room 482 716</b>
-              <span><i data-lucide="clock-3"></i> 28:42</span>
-              <span><i data-lucide="monitor-smartphone"></i> 2 connected</span>
+        <div class="about-hero-visual" role="img" aria-label="A laptop and phone showing the same six-digit room code">
+          <div class="visual-orbit orbit-one"></div>
+          <div class="visual-orbit orbit-two"></div>
+          <div class="visual-device visual-laptop">
+            <div class="visual-laptop-screen">
+              <span class="visual-window-dot"></span>
+              <span class="visual-window-line"></span>
+              <strong>LoopFlow</strong>
+              <small>Room ready</small>
+              <b>482 716</b>
             </div>
-            <div class="tour-panels">
-              <figure class="tour-chat">
-                <div class="tour-screen" aria-hidden="true">
-                  <div class="tour-bubble">Train leaves at 8:15</div>
-                  <div class="tour-bubble tour-out"><i data-lucide="link-2"></i> <u>maps.app.goo.gl/station</u></div>
-                  <div class="tour-file tour-ticket">
-                    <i data-lucide="file-text"></i><b>Tickets.pdf<small>248 KB</small></b><i data-lucide="download"></i>
-                  </div>
-                  <div class="tour-compose"><i data-lucide="link-2"></i><i data-lucide="clipboard-paste"></i>Write a message&hellip;<i data-lucide="arrow-up"></i></div>
-                </div>
-                <figcaption>Paste a link or send a message. On your other device, tap the link to open it or tap a message to copy the text.</figcaption>
-              </figure>
-
-              <figure class="tour-upload">
-                <div class="tour-screen" aria-hidden="true">
-                  <div class="tour-file">
-                    <i data-lucide="folder"></i><b>Trip photos<small>6 of 8 files</small></b>75% <i data-lucide="x"></i>
-                  </div>
-                  <div class="tour-progress"></div>
-                  <div class="tour-picker">
-                    <span><i data-lucide="paperclip"></i>Upload files</span>
-                    <span><i data-lucide="folder-up"></i>Upload folder</span>
-                  </div>
-                  <div class="tour-compose"><i data-lucide="link-2"></i><i data-lucide="clipboard-paste"></i>Write a message&hellip;<i data-lucide="arrow-up"></i></div>
-                </div>
-                <figcaption>Use the link icon beside the message box to add files or a folder. You can also drag files into chat. The bar shows how much has uploaded.</figcaption>
-              </figure>
-
-              <figure class="tour-files">
-                <div class="tour-screen" aria-hidden="true">
-                  <b>Shared files</b>
-                  <div class="tour-file"><i data-lucide="file-text"></i><b>Tickets.pdf<small>248 KB</small></b><i data-lucide="download"></i></div>
-                  <div class="tour-file"><i data-lucide="image"></i><b>Station map.png<small>1.2 MB</small></b><i data-lucide="download"></i></div>
-                  <div class="tour-action"><i data-lucide="archive-download"></i>Download all as ZIP</div>
-                </div>
-                <figcaption>Open Shared Files in the sidebar, or under Room info on a phone. Pick a file to save it, or download everything in one ZIP.</figcaption>
-              </figure>
-
-              <figure class="tour-info">
-                <div class="tour-screen" aria-hidden="true">
-                  <div class="tour-code"><i data-lucide="qr-code"></i><div><small>Room code</small>482 716</div></div>
-                  <div class="tour-stats">
-                    <b><small>Devices</small>2 connected</b>
-                    <b><small>Expires in</small>28:42</b>
-                  </div>
-                  <div class="tour-controls"><span><i data-lucide="eraser"></i>Clear</span><span><i data-lucide="x"></i>Leave</span></div>
-                </div>
-                <figcaption>Check how much time is left. If you created the room, Clear removes the messages and files. Leave closes the room for both devices.</figcaption>
-              </figure>
+            <span class="visual-laptop-base"></span>
+          </div>
+          <div class="visual-device visual-phone">
+            <div class="visual-phone-screen">
+              <span class="visual-phone-notch"></span>
+              <i data-lucide="qr-code"></i>
+              <small>Scan to join</small>
+              <b>482 716</b>
             </div>
           </div>
-        </fieldset>
+          <div class="visual-connection"><span></span><i data-lucide="arrow-left-right"></i><span></span></div>
+          <span class="visual-caption"><i data-lucide="monitor-smartphone"></i> Two devices &middot; <i data-lucide="clock-3"></i> Temporary room</span>
+        </div>
       </section>
 
       <section id="how" class="about-guide" aria-labelledby="guide-title">
@@ -144,14 +102,14 @@
             <div class="guide-example" aria-hidden="true">
               <b>Room duration</b>
               <div class="guide-times"><span>10 min</span><strong>30 min</strong><span>1 hour</span><span>2 hours</span></div>
-              <div class="tour-action"><i data-lucide="plus"></i>Create room</div>
+              <div class="guide-action"><i data-lucide="plus"></i>Create room</div>
             </div>
             <h3>Create a room</h3>
             <p>Open LoopFlow on one device. Choose <strong>Create a room</strong> and pick how long it should stay open.</p>
           </li>
           <li>
             <div class="guide-example" aria-hidden="true">
-              <div class="tour-code"><i data-lucide="qr-code"></i><div><small>Room code</small>482 716</div></div>
+              <div class="guide-code"><i data-lucide="qr-code"></i><div><small>Room code</small>482 716</div></div>
               <span><i data-lucide="scan-line"></i>Scan QR code</span>
             </div>
             <h3>Join on the second device</h3>
