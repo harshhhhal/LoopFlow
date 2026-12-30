@@ -25,7 +25,8 @@ function identity(uid, email, verified = true) {
 function submit(uid, id, fields = {}, withCooldown = true) {
   const write = (key, fields, fieldPath) => ({
     update: { name: path + '/' + key, fields },
-    updateTransforms: [{ fieldPath, setToServerValue: 'REQUEST_TIME' }]
+    updateTransforms: [fieldPath, ...(fieldPath === 'createdAt' ? ['retentionStart'] : [])]
+      .map(fieldPath => ({ fieldPath, setToServerValue: 'REQUEST_TIME' }))
   });
   const writes = [write('contactRequests/' + id, {
     email: string('reader+test@example.org'), topic: string('Bug report'),

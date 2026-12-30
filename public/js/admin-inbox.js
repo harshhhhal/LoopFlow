@@ -1,4 +1,4 @@
-import { collection, limit, onSnapshot, orderBy, query } from 'https://www.gstatic.com/firebasejs/11.3.0/firebase-firestore.js';
+import { collection, limit, onSnapshot, orderBy, query } from '../vendor/firebase.js';
 import { asDate } from './admin-report.js';
 
 const list = document.querySelector('#inbox-requests');

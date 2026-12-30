@@ -15,7 +15,7 @@ export const createRoom = async () => { await wait(); return {mode:'firebase'}; 
 export const makeRoomCode = () => '123456';
 export const joinRoom = async code => { await wait(); if (code === '999999') throw Error('Room missing'); };
 export const deleteRoom = async () => {}, leaveRoomPresence = async () => {};
-export const connectDirectRoom = async () => {}, closeDirectRoom = () => {}, sendRoomCleared = () => {};
+export const forgetRoom = () => {};
 export const watchRoom = (code, cb) => {
   window.presence = cb;
   cb({status:'active',activeUsers:1,expiresAt: Date.now()+600000});
@@ -27,7 +27,14 @@ export const onSnapshot = (name, cb) => {
   window[name]([]);
   return () => {};
 };
-export const addDoc = async (name, value) => {
+export const watchEntries = (code,messages,files) => {
+  window.messages = messages;
+  window.files = files;
+  files([]);
+  messages([]);
+  return () => {};
+};
+export const sendRoomMessage = async (name, value) => {
   await wait();
   if (window.failSend) throw Error('Send failed');
   window.messages([value]);
@@ -37,14 +44,6 @@ export const uploadRoomFile = (id,file,progress,signal) => new Promise((resolve,
   signal.addEventListener('abort', () => reject(new DOMException('Canceled','AbortError')));
 });
 `;
-const icons = `window.lucide = {createIcons() {
-  for (const icon of document.querySelectorAll('i[data-lucide]')) {
-    const svg = document.createElementNS('http://www.w3.org/2000/svg','svg');
-    svg.setAttribute('width','24'); svg.setAttribute('height','24');
-    svg.setAttribute('class', icon.className);
-    icon.replaceWith(svg);
-  }
-}};`;
 const file = {fileName:'sample.pdf',fileSize:3,fileURL:'data:application/pdf;base64,QUJD',fileType:'application/pdf'};
 const files = Array.from({length:14}, (_,i)=>({...file,fileName:'sample-'+i+'.pdf',filePath:i?'':'folder/file.pdf'}));
 
@@ -57,7 +56,7 @@ async function fixturePage(browser, options = {}) {
   await page.route('**/*', route => {
     const url = new URL(route.request().url());
     const js = body => route.fulfill({body,contentType:'application/javascript'});
-    if (url.origin === 'https://unpkg.com') return js(icons);
+    if (url.pathname === '/vendor/firebase.js' && offline) return route.abort();
     if (url.origin !== origin) return route.abort();
     if (url.pathname === '/js/cloud.js' && !url.search) return offline ? route.abort() : js(mockCloud);
     const name = url.pathname === '/' ? 'index.html' : url.pathname.slice(1);
@@ -405,6 +404,7 @@ async function run(browser) {
   assert(!await visible('#chat-view'));
   console.log('Upload cancellation, progress, repeat downloads, ZIP and expiry passed');
   await go('/chat');
+  await page.waitForURL(origin+'/');
   assert.equal(page.url(),origin+'/');
   await go('/chat?room=123456&mode=lan');
   assert(await visible('#retry-room'));
@@ -436,7 +436,22 @@ async function run(browser) {
   await page.reload();
   assert(await visible('#privacy'));
   assert.equal(await page.getAttribute('#tab-privacy','aria-selected'),'true');
-  assert.match(await page.innerText('#privacy'),/not end-to-end encrypted/);
+  assert.match(await page.innerText('#privacy'),/end-to-end encrypted/);
+  const views = [];
+  await page.route('**/api/page-view', route => {
+    views.push(route.request().postDataJSON());
+    return route.fulfill({status:204});
+  });
+  await click('#privacy details:nth-child(5) summary');
+  assert.equal(await page.isChecked('#share-page-views'),false);
+  await page.check('#share-page-views');
+  await wait();
+  assert.equal(views.length,1);
+  assert.deepEqual(Object.keys(views[0]).sort(),['client','page']);
+  assert.equal(views[0].page,'help');
+  await page.uncheck('#share-page-views');
+  assert.equal(await page.evaluate(()=>sessionStorage.getItem('loopflow_view_tab')),null);
+  await click('#privacy details:nth-child(5) summary');
   await click('#privacy details:nth-child(3) summary');
   await page.waitForSelector('#privacy details:nth-child(3)[open] p');
   await page.evaluate(()=>window.scrollTo({top:0,behavior:'instant'}));
@@ -486,10 +501,10 @@ async function run(browser) {
   assert.match(await page.inputValue('#contact-form textarea'),/Unexpected/);
   await go('/admin');
   assert.match(await page.innerText('#admin-status'),/Could not load/);
-  await page.route('https://www.gstatic.com/firebasejs/**', route => route.fulfill({
+  await page.route('**/vendor/firebase.js', route => route.fulfill({
     contentType: 'application/javascript',
     body: `
-      const user={email:'example@example.test',getIdToken:async()=>'admin-token'}, room={status:'active',activeUsers:1,
+      const user={emailVerified:true,providerData:[{providerId:'google.com'}],email:'harshal6805@gmail.com',getIdToken:async()=>'admin-token'}, room={status:'active',activeUsers:1,
         createdAt:new Date(),expiresAt:new Date(Date.now()+600000),ownerId:'owner'};
       const noop=()=>{};
       export const initializeApp=()=>({}),getFirestore=()=>({}),getStorage=noop,getAuth=()=>({currentUser:user,authStateReady:async()=>{}}),
@@ -500,7 +515,7 @@ async function run(browser) {
         runTransaction=async(db,run)=>run({get:async()=>({exists:()=>false}),set:(ref,value)=>{
           if(ref.name==='contactRequests')sessionStorage.setItem('contact',JSON.stringify(value));
         }}),deleteDoc=noop,
-        getDoc=noop,addDoc=noop,setDoc=noop,limit=noop,orderBy=noop,
+        Bytes=noop,writeBatch=noop,getDocsFromServer=async()=>({docs:[]}),getDocFromServer=noop,getDoc=noop,addDoc=noop,setDoc=noop,limit=noop,orderBy=noop,
         onSnapshot=(name,options,cb)=>{
           const contact=JSON.parse(sessionStorage.getItem('contact'));
           window.updateInbox=fields=>cb({metadata:{fromCache:false},docs:[{id:'12345678901234567890',data:()=>({...contact,...fields})}]});
@@ -508,7 +523,11 @@ async function run(browser) {
           return noop;
         },
         ref=noop,uploadBytesResumable=noop,getDownloadURL=noop,
-        getDocs=async name=>({docs:name==='rooms'?[{id:'654321',data:()=>room}]:[]}),
+        getDocs=async name=>{
+          if(!['analyticsUsers','sessions','usageEvents'].includes(name))throw Error('Unexpected analytics source');
+          const events=[{kind:'file',fileSize:2048},{kind:'text'}].map(event=>({data:()=>({...event,sessionId:'654321',createdAt:new Date()})}));
+          return {docs:name==='sessions'?[{id:'654321',data:()=>room}]:name==='usageEvents'?events:[]};
+        },
         updateDoc=async (ref,value)=>Object.assign(room,value);
     `
   }));
@@ -522,6 +541,9 @@ async function run(browser) {
   await go('/admin');
   await click('#tab-rooms');
   await click('[data-action=select]');
+  assert.equal(await page.innerText('#room-messages'),'1');
+  assert.equal(await page.innerText('#room-files'),'1');
+  assert.equal(await page.innerText('#room-volume'),'2.0 KB');
   page.once('dialog', dialog=>dialog.accept());
   await click('[data-manage=expire]');
   await page.waitForSelector('.room-status.expired');
@@ -596,6 +618,11 @@ async function testLan(browser) {
     await host.waitForFunction(()=>!!navigator.serviceWorker.controller);
     await guest.goto(chat);
     await host.waitForFunction(()=>document.querySelector('#sidebar-device-count').textContent==='2 connected');
+    const api = url + '/api/rooms/' + roomId;
+    assert.equal((await fetch(api)).status,403);
+    assert.equal((await fetch(api+'?join=1',{method:'POST'})).status,403);
+    assert.equal((await guest.request.delete(api)).status(),403);
+    assert.equal((await guest.request.post(api+'/clear')).status(),403);
     await host.fill('#room-message','First message');
     await host.click('#send-msg-btn');
     await guest.waitForSelector('.message-bubble');

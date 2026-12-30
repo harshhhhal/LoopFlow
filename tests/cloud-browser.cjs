@@ -1,0 +1,102 @@
+// Run after npm run build, with a local Firestore emulator. Never contact production.
+const { chromium } = require('playwright');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const { randomUUID } = require('node:crypto');
+const { initializeApp } = require('firebase-admin/app');
+const { getFirestore } = require('firebase-admin/firestore');
+const address = process.env.FIRESTORE_EMULATOR_HOST;
+assert.match(address, /^127\.0\.0\.1:\d+$/);
+const origin = 'http://' + address;
+const db = getFirestore(initializeApp({ projectId:'demo-loopflow' }));
+
+async function device(browser) {
+  const page = await browser.newPage({serviceWorkers:'block'});
+  const id = randomUUID();
+  page.setDefaultTimeout(12000);
+  page.on('pageerror', error => console.error(error.message));
+  page.on('console', message => { if (message.type() === 'error') console.error(message.text().slice(0,250)); });
+  await page.route('**/*', route => {
+    const url = new URL(route.request().url());
+    if (url.origin === origin && /^\/(google\.firestore\.|v1\/)/.test(url.pathname)) return route.continue();
+    if (url.origin !== origin) return route.abort();
+    if (url.pathname === '/js/firebase.js') {
+      return route.fulfill({contentType:'application/javascript',body:`
+        import { initializeApp, getFirestore, connectFirestoreEmulator } from '../vendor/firebase.js';
+        export const auth={}, firebaseReady=true, db=getFirestore(initializeApp({projectId:'demo-loopflow'}));
+        connectFirestoreEmulator(db,'127.0.0.1',${address.split(':')[1]},{mockUserToken:{sub:'${id}'}});
+        export const ensureAnonymousUser=async()=>({uid:'${id}'});
+      `});
+    }
+    const file = 'public' + (url.pathname === '/' ? '/index.html' : url.pathname === '/chat' ? '/chat.html' : url.pathname);
+    return fs.existsSync(file) ? route.fulfill({path:file}) : route.abort();
+  });
+  return page;
+}
+
+(async () => {
+  const browser = await chromium.launch({channel:'chrome',headless:true});
+  const host = await device(browser), guest = await device(browser);
+  try {
+    await host.goto(origin);
+    await host.click('[data-action=create]');
+    await host.click('#create-room-confirm');
+    const code = (await host.innerText('.room-code-digits')).replace(/\s/g,'');
+    const session = db.doc('sessions/'+(await db.doc('invites/'+code).get()).get('sessionId'));
+    const prompt = host.waitForEvent('dialog');
+    await guest.goto(origin+'/chat#room='+code);
+    const dialog = await prompt;
+    const digits = await guest.innerText('section[role=status] h2');
+    assert(digits && dialog.message().includes(digits));
+    await dialog.accept();
+    for (const page of [host,guest]) {
+      await page.waitForSelector('#room-message:visible');
+      await page.waitForFunction(()=>document.querySelector('#sidebar-device-count').textContent==='2 connected');
+      assert.equal(page.url(),origin+'/chat');
+    }
+    await host.fill('#room-message','private string');
+    await host.click('#send-msg-btn');
+    await guest.waitForSelector('.message-bubble');
+    assert.equal(await guest.innerText('.message-bubble p'),'private string');
+    await guest.reload();
+    await guest.waitForSelector('.message-bubble');
+    for (const bytes of [16,600000]) {
+      const data = Buffer.alloc(bytes,42), name = 'private-file-'+bytes+'.txt';
+      await guest.setInputFiles('#room-file',{name,mimeType:'text/plain',buffer:data});
+      const link = host.locator('#room-files a[download="'+name+'"]');
+      await link.waitFor();
+      const download = host.waitForEvent('download');
+      await link.click();
+      assert.deepEqual(fs.readFileSync(await (await download).path()),data);
+      await guest.waitForSelector('.upload-bubble-cancel',{state:'detached'});
+    }
+    const entries = await session.collection('entries').get();
+    assert.equal(entries.size,3);
+    for (const item of entries.docs) {
+      assert(item.get('payload') instanceof Buffer);
+      assert(!JSON.stringify(item.data()).includes('private'));
+    }
+    const totals = () => db.collection('usageEvents').where('sessionId','==',session.id).get();
+    assert.equal((await totals()).size,3);
+    await host.click('#clear-room-btn');
+    await host.click('#modal-confirm-action');
+    await guest.waitForSelector('.room-empty');
+    await host.waitForFunction(()=>document.querySelector('#toast').textContent.includes('content cleared'));
+    for (const name of ['entries','parts']) assert.equal((await session.collection(name).get()).size,0);
+    assert.equal((await totals()).size,3);
+    await host.fill('#room-message','disposable close test');
+    await host.click('#send-msg-btn');
+    await guest.waitForSelector('.message-bubble');
+    await host.click('#chat-header-leave-btn');
+    await host.click('#modal-confirm-action');
+    await guest.waitForSelector('.room-closed-notice');
+    assert.equal(await guest.evaluate(()=>sessionStorage.getItem('loopflow_private_room')),null);
+    await host.waitForURL(origin+'/');
+    assert.equal((await session.collection('entries').get()).size,0);
+    assert.equal((await totals()).size,4);
+    console.log('Two encrypted browser sessions passed verification, reload, messaging, inline and chunked downloads, clear, close and reporting.');
+  } catch (error) {
+    for (const page of [guest,host]) console.error(page.url(),await page.locator('body').innerText({timeout:1500}).catch(()=>null));
+    throw error;
+  } finally { await browser.close(); await db.terminate(); }
+})().catch(error=>{console.error(error);process.exitCode=1;});

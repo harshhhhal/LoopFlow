@@ -1,5 +1,5 @@
-const CACHE_NAME = 'loopflow-shell-v6';
-const SHELL = ['/', '/index.html', '/chat.html', '/css/styles.css', '/css/styles.css?v=6', '/css/admin.css', '/js/app.js?v=6', '/js/cloud.js', '/js/admin.js', '/js/room.js', '/js/lan.js', '/js/storage.js', '/js/utils.js', '/js/firebase.js', '/js/webrtc.js', '/manifest.json', '/assets/favicon.svg'];
+const CACHE_NAME = 'loopflow-shell-v7';
+const SHELL = ['/', '/index.html', '/chat.html', '/css/styles.css', '/css/styles.css?v=7', '/css/admin.css', '/js/app.js?v=7', '/js/cloud.js', '/js/admin.js', '/js/room.js', '/js/lan.js', '/js/storage.js', '/js/utils.js', '/js/firebase.js', '/js/crypto.js', '/js/purge.js', '/vendor/ui.js', '/vendor/fonts.css', '/vendor/firebase.js', '/manifest.json', '/assets/favicon.svg'];
 const DOWNLOAD_PREFIX = '/__loopflow-download__/';
 const pendingDownloads = new Map();
 
@@ -59,7 +59,7 @@ self.addEventListener('install', event => {
 });
 
 self.addEventListener('activate', event => {
-  event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(key => key !== CACHE_NAME).map(key => caches.delete(key)))));
+  event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(key => key.startsWith('loopflow-') && key !== CACHE_NAME).map(key => caches.delete(key)))));
   self.clients.claim();
 });
 
@@ -113,6 +113,8 @@ self.addEventListener('fetch', event => {
     return;
   }
 
+  // Only cache known app assets. Never cache navigations, invitations, API data or arbitrary URLs.
+  if (!SHELL.includes(requestUrl.pathname + requestUrl.search) || event.request.mode === 'navigate') return;
   event.respondWith(fetch(event.request).then(response => {
     if (response.ok) {
       const copy = response.clone();

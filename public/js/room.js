@@ -1,134 +1,187 @@
+import { purgeRoom } from './purge.js';
 import { RoomNotice } from './utils.js';
-import { firebaseReady, db, ensureAnonymousUser } from './firebase.js';
-import { doc, getDoc, getDocs, collection, onSnapshot, setDoc, updateDoc, deleteDoc, serverTimestamp, Timestamp, runTransaction } from 'https://www.gstatic.com/firebasejs/11.3.0/firebase-firestore.js';
+import { db, ensureAnonymousUser } from './firebase.js';
+import { doc, getDocFromServer, getDocsFromServer, collection, onSnapshot, setDoc, updateDoc,
+  serverTimestamp, Timestamp, runTransaction, writeBatch, limit, query } from '../vendor/firebase.js';
+import { encode, decode, contentKey, keyPair, pairDevices, seal, unseal } from './crypto.js';
 
-const ROOM_LIFETIME_MS = 30 * 60 * 1000;
-
-export function roomLifetimeMs(minutes = 30) {
-  const value = Number(minutes);
-  return (Number.isFinite(value) && value > 0 ? value : 30) * 60 * 1000;
-}
-
-export function getClientDeviceId() {
-  let id = localStorage.getItem('loopflow_device_id');
-  if (!id) {
-    id = 'dev_' + Math.random().toString(36).slice(2, 11) + Date.now().toString(36);
-    localStorage.setItem('loopflow_device_id', id);
-  }
-  return id;
-}
+const storageName = 'loopflow_private_room';
+let current;
+let expiryTimer;
+const unavailable = () => new RoomNotice('Room unavailable. Check the code or ask the host to create a new room.');
 
 export function makeRoomCode() {
-  return String(Math.floor(100000 + Math.random() * 900000));
+  return String(100000 + crypto.getRandomValues(new Uint32Array(1))[0] % 900000);
 }
 
-export async function createRoom(roomId, lifetimeMinutes = 30) {
-  const deviceId = getClientDeviceId();
-  if (!firebaseReady) return { roomId, mode: 'demo' };
-  try {
-    const user = await ensureAnonymousUser();
-    if (!user) throw new Error('Could not sign in to Firebase. Please try again.');
-    const expiresAt = Timestamp.fromMillis(Date.now() + roomLifetimeMs(lifetimeMinutes));
-    await setDoc(doc(db, 'rooms', roomId), {
-      roomId,
-      createdAt: serverTimestamp(),
-      expiresAt,
-      activeUsers: 1,
-      devices: [deviceId],
-      ownerDeviceId: deviceId,
-      status: 'active',
-      lifetimeMinutes: Number(lifetimeMinutes) || 30,
-      ownerId: user?.uid || 'host'
-    });
-    return { roomId, db, mode: 'firebase', expiresAt };
-  } catch (err) {
-    console.warn('Firebase room creation failed:', err);
-    throw err;
-  }
+function restored() {
+  const saved = JSON.parse(sessionStorage.getItem(storageName) || 'null');
+  if (saved?.expires > Date.now()) return saved;
+  sessionStorage.removeItem(storageName);
+  return null;
 }
 
-export async function joinRoom(roomId, { preview = false } = {}) {
-  if (!firebaseReady) return { roomId, mode: 'demo' };
-  const deviceId = getClientDeviceId();
-  try {
-    await ensureAnonymousUser();
-    const roomRef = doc(db, 'rooms', roomId);
-    let joinedRoom;
-    await runTransaction(db, async transaction => {
-      const roomSnapshot = await transaction.get(roomRef);
-      if (!roomSnapshot.exists()) {
-        throw new RoomNotice('Room not found. Check the six-digit code.');
-      }
-      const room = roomSnapshot.data();
-      if (room.status !== 'active' || (room.expiresAt?.toMillis && room.expiresAt.toMillis() <= Date.now())) {
-        throw new RoomNotice('This room has expired or been closed.');
-      }
-
-      const currentDevices = Array.isArray(room.devices) ? room.devices : [];
-      const isAlreadyMember = currentDevices.includes(deviceId) || room.ownerDeviceId === deviceId;
-      if (!isAlreadyMember && currentDevices.length >= 2) {
-        throw new RoomNotice('This room is full. Only two devices can join.');
-      }
-
-      const updatedDevices = isAlreadyMember ? currentDevices : [...currentDevices, deviceId];
-      if (!preview) transaction.update(roomRef, {
-        devices: updatedDevices,
-        activeUsers: updatedDevices.length
-      });
-      joinedRoom = { ...room, devices: updatedDevices, activeUsers: updatedDevices.length };
-    });
-
-    return { roomId, db, mode: 'firebase', room: joinedRoom };
-  } catch (err) {
-    if (err instanceof RoomNotice) throw err;
-    console.warn('Firebase joinRoom failed:', err);
-    throw err;
-  }
+export function forgetRoom(code) {
+  if (current?.code !== code) return;
+  clearTimeout(expiryTimer);
+  current = null;
+  sessionStorage.removeItem(storageName);
 }
 
-export async function leaveRoomPresence(roomId) {
-  if (!firebaseReady || !db) return;
-  try {
-    const deviceId = getClientDeviceId();
-    const roomRef = doc(db, 'rooms', roomId);
-    const roomSnapshot = await getDoc(roomRef);
-    if (roomSnapshot.exists()) {
-      const room = roomSnapshot.data();
-      const currentDevices = (Array.isArray(room.devices) ? room.devices : []).filter(d => d !== deviceId);
-      await updateDoc(roomRef, {
-        devices: currentDevices,
-        activeUsers: Math.max(0, currentDevices.length)
-      }).catch(() => {});
-    }
-  } catch {}
+export function activeRoom(code) {
+  if (current?.code !== code || current.expires <= Date.now()) throw unavailable();
+  return current;
 }
 
-export async function deleteRoom(roomId) {
-  if (!firebaseReady || !db) return;
-  const roomRef = doc(db, 'rooms', roomId);
-  await updateDoc(roomRef, { status: 'deleted', activeUsers: 0 });
-  await deleteDoc(roomRef);
+async function remember(data) {
+  sessionStorage.setItem(storageName, JSON.stringify(data));
+  current = { ...data, ref: doc(db, 'sessions', data.id), key: await contentKey(decode(data.secret)) };
+  clearTimeout(expiryTimer);
+  expiryTimer = setTimeout(() => forgetRoom(data.code), Math.max(0, data.expires - Date.now()));
 }
 
-export async function clearRoomData(roomId) {
-  if (!firebaseReady || !db) return;
+async function signIn() {
+  if (!crypto.subtle) throw new RoomNotice('Open LoopFlow over HTTPS to use encrypted rooms.');
   const user = await ensureAnonymousUser();
-  if (!user) throw new Error('Could not sign in to clear this room.');
-  for (const child of ['messages', 'files']) {
-    const snapshot = await getDocs(collection(db, 'rooms', roomId, child));
-    await Promise.all(snapshot.docs.map(item => deleteDoc(item.ref)));
+  if (!user) throw new RoomNotice('Could not sign in. Please try again.');
+  return user.uid;
+}
+
+export async function createRoom(code, lifetimeMinutes = 30) {
+  const ownerId = await signIn();
+  const keys = await keyPair();
+  const session = doc(collection(db, 'sessions'));
+  const secret = encode(crypto.getRandomValues(new Uint8Array(32)));
+  const expiresAt = Timestamp.fromMillis(Date.now() + Number(lifetimeMinutes) * 60000);
+  const batch = writeBatch(db);
+  batch.set(session, {
+    ownerId, guestId: null, activeUsers: 1, status: 'active', clearing: false,
+    createdAt: serverTimestamp(), expiresAt, lifetimeMinutes: Number(lifetimeMinutes)
+  });
+  batch.set(doc(db, 'invites', code), { sessionId: session.id, publicKey: keys.publicKey, expiresAt });
+  batch.set(doc(db, 'cleanup', session.id), { code, expiresAt });
+  await batch.commit();
+  await remember({ code, id: session.id, expires: expiresAt.toMillis(), secret, privateKey: keys.privateKey });
+  return { roomId: code, mode: 'firebase', expiresAt };
+}
+
+// A request is visible only to its author and the host. A timed-out request can be replaced.
+async function requestAccess(invite, uid, showVerification) {
+  const { sessionId: id, publicKey } = invite;
+  const ref = doc(db, 'pairings', id);
+  const guest = await keyPair();
+  const { key, verification } = await pairDevices(guest.privateKey, publicKey, id);
+  const hide = showVerification(verification);
+  try {
+    await setDoc(ref, { uid, publicKey: guest.publicKey, sentAt: serverTimestamp(), wrapped: null })
+      .catch(() => { throw new RoomNotice('Room full or another request is pending. Try again in a minute.'); });
+    const wrapped = await new Promise((resolve, reject) => {
+      const finish = result => {
+        clearTimeout(timer);
+        stop();
+        if (result) resolve(result);
+        else reject(new RoomNotice('Join request declined or expired.'));
+      };
+      const timer = setTimeout(() => finish(null), 60000);
+      const stop = onSnapshot(ref, snap => {
+        if (!snap.exists() || snap.get('publicKey') !== guest.publicKey) finish(null);
+        else if (snap.get('wrapped')) finish(snap.get('wrapped'));
+      }, () => finish(null));
+    });
+    return encode(await unseal(key, id + '/' + uid, decode(wrapped)));
+  } finally { hide(); }
+}
+
+export async function joinRoom(code, { preview = false, showVerification } = {}) {
+  const uid = await signIn();
+  const invite = await getDocFromServer(doc(db, 'invites', code)).catch(() => null);
+  if (!invite?.exists()) throw unavailable();
+  const id = invite.get('sessionId');
+  if (preview) return;
+  const saved = restored();
+  const session = doc(db, 'sessions', id);
+  const data = saved?.id === id ? saved : {
+    code, id, expires: invite.get('expiresAt').toMillis(),
+    secret: await requestAccess(invite.data(), uid, showVerification)
+  };
+  const room = (await getDocFromServer(session).catch(() => null))?.data();
+  if (!room || room.status !== 'active' || room.expiresAt.toMillis() <= Date.now()) throw unavailable();
+  await remember(data);
+  return { room };
+}
+
+async function reviewRequest(room, request, stillWatching) {
+  const { uid, publicKey, sentAt } = request.data();
+  if (!sentAt || sentAt.toMillis() + 60000 <= Date.now()) return;
+  const { key, verification } = await pairDevices(room.privateKey, publicKey, room.id);
+  if (!stillWatching()) return;
+  const accept = window.confirm('Allow another device into this room?\n\nOnly approve if its screen shows ' +
+    verification + '.\n\nIt will be able to read all messages and files in this room.');
+  const wrapped = accept && encode(await seal(key, room.id + '/' + uid, decode(room.secret)));
+  await runTransaction(db, async tx => {
+    const latest = await tx.get(request.ref);
+    if (!latest.exists() || latest.get('publicKey') !== publicKey || latest.get('uid') !== uid || latest.get('wrapped')) return;
+    if (!accept) return tx.delete(request.ref);
+    tx.update(request.ref, { wrapped });
+    tx.update(room.ref, { guestId: uid, activeUsers: 2 });
+  });
+}
+
+export function watchRoom(code, onRoom, onError) {
+  const room = activeRoom(code);
+  let watching = true;
+  const stop = onSnapshot(room.ref, snap => onRoom(snap.data() || null), onError);
+  const stopRequests = room.privateKey && onSnapshot(doc(db, 'pairings', room.id), snap => {
+    if (snap.exists() && !snap.get('wrapped') && !snap.metadata.hasPendingWrites) {
+      reviewRequest(room, snap, () => watching).catch(() => {
+        if (watching) window.alert('Could not approve this request. Ask the other device to retry.');
+      });
+    }
+  }, () => {});
+  return () => { watching = false; stop(); stopRequests?.(); };
+}
+
+export async function leaveRoomPresence(code) {
+  const room = activeRoom(code);
+  const batch = writeBatch(db);
+  batch.update(room.ref, { guestId: null, activeUsers: 1 });
+  batch.delete(doc(db, 'pairings', room.id));
+  await batch.commit();
+  forgetRoom(code);
+}
+
+// Freeze writes first, including in-flight uploads. Both collections are flat, even for abandoned files.
+async function removeContents(ref) {
+  for (const name of ['entries', 'parts']) {
+    while (true) {
+      const page = await getDocsFromServer(query(collection(ref, name), limit(10)));
+      if (page.empty) break;
+      const batch = writeBatch(db);
+      page.forEach(item => {
+        batch.delete(item.ref);
+        batch.delete(doc(db, 'expiryTickets', item.id));
+      });
+      await batch.commit();
+      if (page.size < 10) break;
+    }
   }
 }
 
-export function watchRoom(roomId, onRoom, onError) {
-  if (!firebaseReady) return () => {};
-  return onSnapshot(doc(db, 'rooms', roomId), snapshot => {
-    if (snapshot.exists()) {
-      onRoom({ roomId, ...snapshot.data() });
-    } else {
-      // A deleted document is the final room state. Consumers must receive it
-      // so joined devices can leave instead of staying on a stale workspace.
-      onRoom(null);
-    }
-  }, onError);
+export async function clearRoomData(code) {
+  const { ref } = activeRoom(code);
+  await updateDoc(ref, { clearing: true });
+  try { await removeContents(ref); }
+  finally { await updateDoc(ref, { clearing: false }); }
+}
+
+export async function deleteRoom(code) {
+  const { ref, id } = activeRoom(code);
+  // Revoke access immediately. Scheduled cleanup covers disconnected clients.
+  const batch = writeBatch(db);
+  batch.update(ref, { status: 'deleted', guestId: null, activeUsers: 0 });
+  batch.delete(doc(db, 'invites', code));
+  batch.delete(doc(db, 'pairings', id));
+  await batch.commit();
+  if (current?.id === id) forgetRoom(code);
+  await purgeRoom(db, id).catch(() => {});
 }

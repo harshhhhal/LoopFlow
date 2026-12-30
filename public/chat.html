@@ -2,13 +2,7 @@
 <html lang="en">
 
 <head>
-  <!-- Google Tag Manager -->
-  <script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
-  new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
-  j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
-  'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
-  })(window,document,'script','dataLayer','GTM-TSQLV492');</script>
-  <!-- End Google Tag Manager -->
+  <meta name="referrer" content="no-referrer">
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Temporary Room | LoopFlow</title>
@@ -31,21 +25,13 @@
   <meta name="theme-color" content="#fcfbfa" media="(prefers-color-scheme: light)">
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
   <link rel="manifest" href="manifest.json">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Prata&display=swap"
-    rel="stylesheet">
+  <link rel="stylesheet" href="/vendor/fonts.css">
   <script>(() => { if (localStorage.getItem('loopflow_theme') === 'dark') document.documentElement.classList.add('dark'); })();</script>
-  <link rel="stylesheet" href="css/styles.css?v=6">
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-  <script src="https://unpkg.com/lucide@latest"></script>
+  <link rel="stylesheet" href="css/styles.css?v=7">
+  <script src="/vendor/ui.js"></script>
 </head>
 
 <body class="chat-page simple-room-page">
-  <!-- Google Tag Manager (noscript) -->
-  <noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-TSQLV492"
-  height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
-  <!-- End Google Tag Manager (noscript) -->
   <div class="page-loader" id="page-loader" aria-hidden="true"><img class="loader-mark" src="assets/favicon.svg" alt=""><span
       class="loader-line"></span></div>
   <main class="chat-app-view simple-room-app" id="chat-view" inert>
@@ -124,8 +110,9 @@
     </div>
   </div>
   <div class="toast" id="toast" role="status"></div>
-  <script type="module" src="js/app.js?v=6"></script>
-  <script>window.addEventListener('load', () => { window.lucide?.createIcons(); document.querySelector('#page-loader')?.classList.add('is-done'); if ('serviceWorker' in navigator) navigator.serviceWorker.register('service-worker.js?v=6').then(registration => registration.update()).catch(() => {}); });</script>
+  <script type="module" src="js/app.js?v=7"></script>
+  <script>window.addEventListener('load', () => { window.lucide?.createIcons(); document.querySelector('#page-loader')?.classList.add('is-done'); if ('serviceWorker' in navigator) navigator.serviceWorker.register('service-worker.js?v=7').then(registration => registration.update()).catch(() => {}); });</script>
+  <script type="module" src="/js/page-views.js"></script>
 </body>
 
 </html>

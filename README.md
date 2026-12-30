@@ -4,12 +4,12 @@ LoopFlow opens a temporary chat between two browsers. Send a link from your phon
 
 **[Open LoopFlow](https://loopfloww.vercel.app/)** · [Help](https://loopfloww.vercel.app/help) · [Privacy](https://loopfloww.vercel.app/help#privacy) · [Report a bug](https://loopfloww.vercel.app/help#contact)
 
-> **Use LoopFlow for non-sensitive material.** Messages and files aren’t end-to-end encrypted. The timer closes the chat, and stored copies may remain.
+> **Compare the eight digits on both screens before approving a cloud guest.** Decline unexpected requests. Guests can read earlier messages and keep copies. The optional LAN companion uses unencrypted local HTTP.
 
 ## From one screen to the other
 
 1. **Create a room.** On the first device, choose a duration of 10 minutes, 30 minutes, 1 hour, or 2 hours. The timer starts when you create the room.
-2. **Join on the second device.** Scan the QR code, open the room link, or choose **Join a room** and enter the six-digit code. Keep all three private.
+2. **Join on the second device.** Scan the QR code, open the room link, or choose **Join a room** and enter the six-digit code. Keep all three private. Compare the separate verification number and approve the matching device on the host.
 3. **Share in either direction.** Send a message, paste a link, or attach files. Both screens show the conversation, the device count, and the time left.
 
 ### What you can do in a room
@@ -17,57 +17,56 @@ LoopFlow opens a temporary chat between two browsers. Send a link from your phon
 - **Text and links.** Paste text into the message box and edit it before sending. Select a message to copy it or follow a link to open it. You can retry a failed message.
 - **Files and folders.** Drag files into the chat or use the attachment menu. The limit is **50 MiB per file**, including files inside folders. You can watch or cancel an upload. Files that already finished uploading may remain.
 - **Previews and downloads.** Use photo thumbnails in **Shared Files** to find an image. Download individual files or save the room’s files as a ZIP that preserves folder paths.
-- **Room controls.** The host can clear the conversation while keeping the room open or choose **Close room** to end the session for both devices. Refreshing or closing a browser tab can leave the room open. A guest can leave and rejoin while the room is active and has space.
-
-## Where the data goes
-
-Vercel serves [the LoopFlow website](https://loopfloww.vercel.app/). Firebase signs the browser in anonymously. Firestore synchronizes room status, device IDs, messages, file records, and timestamps. File records include names, relative folder paths, sizes, types, and sender IDs.
-
-Files up to 300 KiB go directly into Firestore. For larger files, LoopFlow tries Firebase Storage and can split the file into Firestore chunks if Storage is unavailable. A download link may keep working after the room closes.
-
-The browsers also try to connect directly using WebRTC. They exchange network information through Firestore and use a Google STUN server to find a route between devices. LoopFlow can use this channel to tell the other browser when the host clears the room. Regular chat messages and uploads still go through Firebase.
+- **Room controls.** The host can clear the conversation while keeping the room open or choose **Close room** to end the session for both devices. Refreshing or closing a browser tab can leave the room open. A guest who chooses Leave can request approval again. Closing a guest tab without leaving may reserve its place until the room ends.
 
 ## Privacy and transparency
 
-### Who can access a room?
+### Who can read a cloud room?
 
-The normal join screen limits a room to two devices. **That limit does not guarantee exclusive access.** The [Firestore rules](firestore.rules) in this repository allow users authenticated by Firebase, including anonymous users, to read room records and read or change active room content without a membership check. The [Storage rules](storage.rules) also allow authenticated reads without checking room membership or expiry.
+The six-digit code locates an invitation. A browser that knows it can ask to join. Each room has a separate random session ID. [Firestore rules](firestore.rules) restrict content to the host and one approved anonymous Firebase account while the room is active. Membership is per account, so tabs sharing the same sign-in are not separate identities.
 
-Keep passwords, identity documents, private keys, and confidential work out of rooms. Anyone who receives a file can keep a copy.
+Browsers [encrypt content](public/js/crypto.js) before sending it to Firestore. The host generates a random 256-bit room secret. The two browsers use Web Crypto P-256 ECDH and HKDF to derive a verification number and a separate key for sending the room secret. The host must check the number against the guest screen. AES-GCM protects message text, cancellation details, filenames, paths and bytes. File chunks are bound to their document paths. Files up to 300 KiB travel inside the encrypted entry. Larger files use encrypted Firestore parts up to 512 KiB each. There are no new Storage download links, WebRTC connections or STUN requests.
 
-### What happens when the timer ends?
+This depends on the integrity of the delivered website, the browser and both devices. The implementation has not had an independent security audit. Do not use it for passwords, private keys or other high-risk information. Cloud providers can see connection information, identifiers, timings, activity types and sizes. Someone who saves a key and encrypted data can keep that copy.
 
-The app stops showing the room to participants. **Save anything you need before it closes.**
+### What happens on clear, close and expiry?
 
-Clearing a room removes message and file records from the chat. Closing it removes the parent room record. [Deleting a Firestore document leaves its subcollections in place](https://firebase.google.com/docs/firestore/manage-data/delete-data). Messages, file chunks, connection records, and Storage objects can therefore outlive the room.
+- **Clear** freezes writes while the host deletes entries and file parts, including unfinished uploads. If interrupted, reopen the host tab and retry Clear. The room stays open.
+- **Close** revokes access and asks the host browser to delete the encrypted entries and parts. Server-time rules also cut off content at expiry when both browsers are offline.
+- **Cleanup** runs daily on Vercel when configured. It uses Firestore rules and an index of random document IDs. Expired tickets can be listed and deleted without sign-in, exposing random item and session IDs, record category and deadline until cleanup. A ticket can only be removed when its payload is gone. No service-account key is required. The job deletes expired ciphertext without reading it. Opening the admin dashboard also clears expired pairing and invitation metadata. Quota limits, missing credentials, interruptions and backlogs can delay physical deletion. Previous downloads, mail and backups have separate lifetimes. Legacy data needs a separate migration.
+- **Browser storage** includes the theme, Firebase sign-in, cached application assets and temporary room keys in tab storage to support reloads. Using Leave or Close removes the keys after success. Live tabs drop keys at expiry. Restored sessions and history can retain room information. New cloud invitations use URL fragments and the app removes them from the address bar. The service worker skips navigation responses and API data. Clear site data and saved files on shared devices.
+- **Camera and clipboard** operate locally. The QR scanner stops the camera when scanning ends. Paste places text in the draft so you can review it before sending.
 
-The [cleanup function](functions/index.js) can remove expired rooms and their files when deployed. LoopFlow doesn’t guarantee a deletion deadline for cloud data. Closing a room cannot erase copies someone has already downloaded.
+### How measurement works
 
-### What else does LoopFlow record?
+The [dashboard](public/js/admin.js) uses three collections. It never requests message, file, pairing or invitation documents. Approved admins can expire sessions and request deletion of closed-room content. A reporting ID cannot be used as a join code.
 
-| Area | What to expect |
+| Collection | Retained fields and purpose |
 | --- | --- |
-| Browser | LoopFlow saves the theme and a device ID in your browser. The service worker caches app resources. Room URLs can appear in browser history and caches. |
-| Camera and clipboard | The in-app scanner processes QR codes in the browser and stops the camera when scanning ends. You can enter the code manually. The paste control reads clipboard text into an editable draft. |
-| Usage reports | Firestore records an anonymous user ID and first-seen time. The admin dashboard uses retained records to estimate users, rooms, messages, file counts, and transfer volume. These counts can change as records are removed. |
-| Administration | Approved Google accounts can inspect room activity, expire rooms, and remove retained Firestore records. The rules also grant admins read access to retained messages and file data, even though the dashboard mainly shows totals and room details. |
-| External services | The home, chat, and Help pages load Google Tag Manager. Its tags can change outside this repository. Browsers also request fonts, icons, QR tools, and Firebase libraries from external providers. These requests can reveal network information such as an IP address. |
+| `analyticsUsers` | Anonymous Firebase ID and first-seen time. The dashboard counts distinct first-seen IDs and room owners in each UTC range, as before. |
+| `sessions` | Random session ID, owner ID, creation and expiry times, duration, status and membership state. Guest ID is cleared on leave, close or cleanup. Used for room counts, duration, filters and activity. |
+| `usageEvents` | Session ID, time, text or file kind and file size. A successful text or file commit writes one event atomically with the encrypted entry. Chunks, canceled uploads and failed writes add no events. File totals measure published uploads, not downloads. |
 
-### Support and feedback
+Reporting records are pseudonymous and have no automatic expiry. Clearing or deleting content leaves these totals intact. Counts are estimates because participants report file sizes and browsers can reset anonymous authentication. Vercel serves the bundled fonts, icons, QR code library and Firebase SDK. Google Tag Manager no longer runs in these pages. An optional checkbox in Help under Privacy allows the [page-view endpoint](api/page-view.mjs) to send a fixed Home, Chat or Help URL and random tab ID to Google Analytics. It forwards no visitor IP header, referrer, link parameters, room ID or form fields. It is off by default. Turning it off stops future page views. This does not affect the Firebase dashboard.
 
-Use [Contact](https://loopfloww.vercel.app/help#contact) for questions, bug reports, feature ideas, or privacy requests. Leave out room codes and sensitive content.
+### Support
 
-Firestore stores your email, topic, message, submission time, and any admin reply and delivery status. A separate record links your Firebase ID to the latest submission ID and time to limit repeated requests. The admin inbox uses a Vercel function to send replies through Gmail. Follow-up emails go to the support mailbox. Support records and usage data have no automatic expiry tied to a room.
+Use [Contact](https://loopfloww.vercel.app/help#contact) for questions, bugs and privacy requests. Leave out codes, credentials and room contents. Support is separate from encrypted rooms. Firestore stores the email, topic, message, timestamps, replies and delivery status. Approved admins can read requests and reply through Gmail. On admin sign-in, cleanup targets new requests 90 days after their server-recorded `retentionStart` and per-account cooldown records after one day. Existing tickets without that timestamp remain for separate review. Mailbox copies are separate.
 
-## Explore the repository
+### Optional LAN companion
 
-| Part of LoopFlow | Where to look |
-| --- | --- |
-| Home, chat, and Help | [Home](public/index.html), [chat](public/chat.html), [Help](public/help.html), [styles](public/css/), and [assets](public/assets/) |
-| Browser interactions | [App controller](public/js/app.js), [Help tabs](public/js/help.js), and [shared utilities](public/js/utils.js) |
-| Room sharing | [Firebase and analytics](public/js/firebase.js), [room lifecycle](public/js/room.js), [uploads](public/js/storage.js), and [WebRTC](public/js/webrtc.js) |
-| Admin and support | [Dashboard](public/js/admin.js), [reports](public/js/admin-report.js), [charts](public/js/admin-charts.js), [contact form](public/js/contact.js), [inbox](public/js/admin-inbox.js), and [email delivery](api/contact-reply.mjs) |
-| App caching and installation | [Service worker](public/service-worker.js) and [web app manifest](public/manifest.json) |
-| Hosting and data controls | [Vercel routes](vercel.json), [Firebase configuration](firebase.json), [indexes](firestore.indexes.json), [Firestore rules](firestore.rules), [Storage rules](storage.rules), and [cleanup](functions/index.js) |
-| Verification | [Browser checks](tests/ui-smoke.cjs), [admin report tests](tests/admin-report.test.mjs), and [contact permissions and simulated email tests](tests/contact-emulator.test.mjs) |
+After building, run `node server/lan-server.js` and open its address on a trusted private network. The hosted app no longer probes localhost. LAN rooms use HTTP, in-memory messages, a six-digit code and separate host and guest cookies. The first guest with the code can join. Only the host can clear or close. LAN transfers are unencrypted and are excluded from the cloud dashboard. Do not expose the companion to the public internet.
 
+## Setup and rollout on Firebase Spark
+
+1. Run `npm ci` and `npm run build`. This generates `public/vendor/`. Vercel builds it automatically. Serve the cloud app over HTTPS. Keep anonymous authentication for rooms and Google authentication for the approved dashboard accounts.
+2. Set the Vercel production secret `CRON_SECRET` to a long random value. The Vercel job uses the public Firestore SDK. Keep the default project `loopflow-37120` or change both the client configuration and `LOOPFLOW_FIREBASE_PROJECT`.
+   For optional page-view measurement, configure the existing GA4 web stream's `GA4_MEASUREMENT_ID` and `GA4_API_SECRET` on Vercel. The relay only accepts the production origin in `api/page-view.mjs`. Verify delivery in the property. Consent, tab IDs and [server-only reporting limits](https://developers.google.com/analytics/devguides/collection/protocol/ga4/sending-events) mean visitor counts, attribution and other GTM tags will differ.
+3. Coordinate the web and rule changes during a maintenance window. Let existing rooms finish first. The rules deny all legacy room access and old clients cannot create new rooms under the old paths. Deploy Firestore rules and indexes, apply the deny-all Storage rules if a bucket exists, and release the matching website and Vercel routes. No Firebase Functions, Storage provisioning or paid TTL is required.
+4. **Before removing old data**, use trusted local Application Default Credentials and set `LOOPFLOW_FIREBASE_PROJECT` explicitly. Once legacy writes stop, run `node scripts/import-usage.mjs` to preview. Review active rooms, skipped records and totals. Run `node scripts/import-usage.mjs --apply` to import only reporting fields, then `node scripts/import-usage.mjs --verify` to compare each expected record against its destination. Deterministic IDs allow retries. Resolve missing or mismatched records and compare dashboard counts and bytes before deletion. Orphan events count in overall totals even when no room row survives. Previously deleted data cannot be reconstructed.
+5. After verifying the import, remove legacy `rooms` trees recursively, including orphaned subcollections. Revoke old Storage download tokens or remove the objects. Inspect older releases, browser caches and external analytics retention separately. New rules cannot recall existing copies.
+6. Check the [daily job](api/cleanup.mjs), immediate [browser cleanup](public/js/purge.js) and dashboard with a disposable room. Monitor the cleanup queue, service credentials and [Spark quotas](https://firebase.google.com/docs/firestore/quotas). A large upload uses multiple document operations. The [Vercel schedule](vercel.json) runs once daily within [Hobby scheduling limits](https://vercel.com/docs/cron-jobs/usage-and-pricing). [Cron authorization](https://vercel.com/docs/cron-jobs/manage-cron-jobs) uses the deployment's secret.
+
+## Verification
+
+Run `npm test` for reporting and encryption tests. To include rules, cleanup, historical import and simulated support email, run `firebase emulators:exec --only firestore --project demo-loopflow "npm test"`. After building, with Playwright and Chrome available, run `node tests/ui-smoke.cjs` and `firebase emulators:exec --only firestore --project demo-loopflow "node tests/cloud-browser.cjs"`. Browser fixtures use local test data.

@@ -1,5 +1,5 @@
 import { auth, db, ensureAnonymousUser } from './firebase.js';
-import { collection, doc, runTransaction, serverTimestamp } from 'https://www.gstatic.com/firebasejs/11.3.0/firebase-firestore.js';
+import { collection, doc, runTransaction, serverTimestamp } from '../vendor/firebase.js';
 
 export async function submitContact(data) {
   await auth.authStateReady();
@@ -13,6 +13,6 @@ export async function submitContact(data) {
       throw Object.assign(new Error('Please wait'), { code: 'contact-limit' });
     }
     transaction.set(limit, { requestId: request.id, sentAt: serverTimestamp() });
-    transaction.set(request, { ...data, createdAt: serverTimestamp() });
+    transaction.set(request, { ...data, createdAt: serverTimestamp(), retentionStart: serverTimestamp() });
   });
 }

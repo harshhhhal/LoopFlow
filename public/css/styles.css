@@ -6102,3 +6102,16 @@ body.simple-room-page.keyboard-open #chat-view {
   .room-create-flow .room-create-start-screen { gap: 12px; }
   .room-create-flow .room-create-start-controls .modal-actions { margin-top: 10px; }
 }
+
+/* The verification number must be readable before a guest can enter the room. */
+.chat-page .pairing-check {
+  min-height: 100dvh;
+  padding: 24px;
+  text-align: center;
+  gap: 18px;
+  background: var(--bg);
+}
+.chat-page .pairing-check b { font-size: 17px; }
+.pairing-check h2 { color: var(--ink); font-size: clamp(28px, 7vw, 42px); letter-spacing: .08em; font-variant-numeric: tabular-nums; margin: 0; }
+.pairing-check p { max-width: 36ch; font-size: 15px; line-height: 1.55; }
+.pairing-check a { color: var(--ink); text-decoration: underline; }

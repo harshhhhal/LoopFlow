@@ -1,293 +1,157 @@
-export { MAX_FILE_SIZE } from './utils.js';
-
-import { db, storage, firebaseReady, ensureAnonymousUser } from './firebase.js';
-import { addDoc, collection, doc, setDoc, serverTimestamp } from 'https://www.gstatic.com/firebasejs/11.3.0/firebase-firestore.js';
-import { ref, uploadBytesResumable, getDownloadURL } from 'https://www.gstatic.com/firebasejs/11.3.0/firebase-storage.js';
+import { db, ensureAnonymousUser } from './firebase.js';
+import { activeRoom } from './room.js';
+import { seal, unseal } from './crypto.js';
+import { Bytes, Timestamp, collection, doc, getDocFromServer, onSnapshot, query, orderBy,
+  serverTimestamp, writeBatch } from '../vendor/firebase.js';
 import { MAX_FILE_SIZE, FILE_LIMIT_MESSAGE, getMimeType } from './utils.js';
 
-let isStorageWorking = null; // null = untracked, true = functional, false = unavailable
+const chunkSize = 512 * 1024;
+const encoder = new TextEncoder();
+const decoder = new TextDecoder();
 
-export function validateFile(file) {
-  if (!file) return { valid: false, message: 'Choose a file first.' };
-  if (file.size > MAX_FILE_SIZE) return { valid: false, message: FILE_LIMIT_MESSAGE };
-  return { valid: true };
+function track(batch, room, ref) {
+  batch.set(doc(db, 'expiryTickets', ref.id), {
+    sessionId: room.id, kind: ref.parent.id, expiresAt: Timestamp.fromMillis(room.expires)
+  });
 }
 
-function readFileAsDataURL(file, onProgress, signal) {
-  return new Promise((resolve, reject) => {
-    if (signal?.aborted) {
-      return reject(new DOMException('Upload cancelled', 'AbortError'));
+function context(ref, senderId, kind, bytes) {
+  return JSON.stringify([ref.path, senderId, kind, bytes]);
+}
+
+// Only completed entries get an event. The rules require both halves in one commit.
+async function publish(room, ref, senderId, kind, fileSize, record, signal) {
+  const plaintext = encoder.encode(JSON.stringify(record));
+  const encrypted = await seal(room.key, context(ref, senderId, kind, fileSize), plaintext);
+  const batch = writeBatch(db);
+  const createdAt = serverTimestamp();
+  track(batch, room, ref);
+  batch.set(ref, { senderId, kind, fileSize, createdAt, payload: Bytes.fromUint8Array(encrypted) });
+  if (kind !== 'cancel') {
+    batch.set(doc(db, 'usageEvents', ref.id), { sessionId: room.id, kind, fileSize, createdAt });
+  }
+  signal?.throwIfAborted();
+  await batch.commit();
+}
+
+export async function sendRoomMessage(code, record) {
+  const room = activeRoom(code);
+  const user = await ensureAnonymousUser();
+  const kind = record.type === 'text' ? 'text' : 'cancel';
+  await publish(room, doc(collection(room.ref, 'entries')), user.uid, kind, 0, record);
+}
+
+async function readEntry(room, snap) {
+  const { payload, kind, senderId, fileSize, createdAt } = snap.data({ serverTimestamps: 'estimate' });
+  const data = await unseal(room.key, context(snap.ref, senderId, kind, fileSize), payload.toUint8Array());
+  const record = JSON.parse(decoder.decode(data));
+  if (kind === 'file') {
+    const count = Math.ceil(fileSize / chunkSize);
+    if (record.isChunked) record.fileURL = 'chunked:' + snap.id + ':' + count;
+    else if (!/^data:[\w.+/-]*;base64,[A-Za-z0-9+/]*={0,2}$/.test(record.fileURL)) throw Error('Invalid file');
+    record.fileSize = fileSize;
+    record.uploadedAt = createdAt;
+  }
+  if (kind === 'cancel') {
+    record.type = record.type === 'uploading-folder' ? 'uploading-folder' : 'uploading';
+    record.status = 'cancelled';
+  } else record.type = kind;
+  return { ...record, id: snap.id, senderId, createdAt };
+}
+
+export function watchEntries(code, messages, files, onError) {
+  const room = activeRoom(code);
+  const cache = new Map();
+  let version = 0;
+  const stop = onSnapshot(query(collection(room.ref, 'entries'), orderBy('createdAt')), async snap => {
+    const latest = ++version;
+    for (const change of snap.docChanges()) {
+      if (change.type === 'removed') cache.delete(change.doc.id);
+      else cache.set(change.doc.id, readEntry(room, change.doc).catch(error => { onError(error); return null; }));
     }
+    const rows = (await Promise.all(snap.docs.map(item => cache.get(item.id)))).filter(Boolean);
+    if (latest !== version) return;
+    files(rows.filter(item => item.type === 'file').reverse());
+    messages(rows);
+  }, onError);
+  return () => { ++version; cache.clear(); stop(); };
+}
+
+function inlineFile(file) {
+  return new Promise((resolve, reject) => {
     const reader = new FileReader();
-    const onAbort = () => {
-      try { reader.abort(); } catch {}
-      reject(new DOMException('Upload cancelled', 'AbortError'));
-    };
-
-    if (signal) signal.addEventListener('abort', onAbort, { once: true });
-
-    reader.onprogress = event => {
-      if (signal?.aborted) return;
-      if (event.lengthComputable) {
-        onProgress(Math.round((event.loaded / event.total) * 90));
-      }
-    };
-    reader.onload = () => {
-      if (signal) signal.removeEventListener('abort', onAbort);
-      if (signal?.aborted) return reject(new DOMException('Upload cancelled', 'AbortError'));
-      onProgress(90);
-      resolve(reader.result);
-    };
-    reader.onerror = error => {
-      if (signal) signal.removeEventListener('abort', onAbort);
-      if (signal?.aborted) {
-        reject(new DOMException('Upload cancelled', 'AbortError'));
-      } else {
-        reject(error);
-      }
-    };
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(reader.error);
     reader.readAsDataURL(file);
   });
 }
 
-async function uploadInChunks(roomId, file, senderId, senderName, onProgress, signal, relativePath = file.name, clientCreatedAt = Date.now()) {
-  const chunkSize = 250 * 1024; // 250 KB binary per chunk (333 KB Base64 data URL)
-  const totalChunks = Math.ceil(file.size / chunkSize);
-  const fileId = globalThis.crypto?.randomUUID ? globalThis.crypto.randomUUID() : `file-${Date.now()}`;
-  const resolvedType = getMimeType(file.name, file.type);
-  
-  onProgress(5);
-  
-  let nextChunk = 0;
-  let completedChunks = 0;
-  const uploadWorker = async () => {
-    while (nextChunk < totalChunks) {
-      if (signal?.aborted) throw new DOMException('Upload cancelled', 'AbortError');
-      const index = nextChunk++;
-      const start = index * chunkSize;
-      const chunkBlob = file.slice(start, Math.min(file.size, start + chunkSize));
-      const chunkData = await readFileAsDataURL(chunkBlob, () => {}, signal);
-      if (signal?.aborted) throw new DOMException('Upload cancelled', 'AbortError');
-      await setDoc(doc(db, 'rooms', roomId, 'files', fileId, 'chunks', String(index).padStart(6, '0')), { index, data: chunkData });
-      completedChunks++;
-      onProgress(Math.round(5 + (completedChunks / totalChunks) * 90));
+export async function uploadRoomFile(code, file, onProgress, signal, _senderId, senderName, clientCreatedAt) {
+  if (file.size > MAX_FILE_SIZE) throw Error(FILE_LIMIT_MESSAGE);
+  const room = activeRoom(code);
+  const { uid } = await ensureAnonymousUser();
+  const ref = doc(collection(room.ref, 'entries'));
+  const record = {
+    fileName: file.name, filePath: file.webkitRelativePath || file.name,
+    fileType: getMimeType(file.name, file.type), senderName, clientCreatedAt
+  };
+  const written = [];
+  try {
+    if (file.size <= 300 * 1024) {
+      record.fileURL = await inlineFile(file);
+    } else {
+      record.isChunked = true;
+      const count = Math.ceil(file.size / chunkSize);
+      for (let start = 0; start < count; start += 4) {
+        const writes = Array.from({ length: Math.min(4, count - start) }, async (_, offset) => {
+          const index = start + offset;
+          const part = doc(room.ref, 'parts', ref.id + '-' + index);
+          const bytes = await file.slice(index * chunkSize, (index + 1) * chunkSize).arrayBuffer();
+          const encrypted = await seal(room.key, part.path, bytes);
+          signal.throwIfAborted();
+          const batch = writeBatch(db);
+          track(batch, room, part);
+          batch.set(part, { senderId: uid, payload: Bytes.fromUint8Array(encrypted) });
+          await batch.commit();
+          written.push(part);
+          onProgress(Math.round(95 * written.length / count));
+        });
+        const failure = (await Promise.allSettled(writes)).find(item => item.status === 'rejected');
+        if (failure) throw failure.reason;
+      }
     }
-  };
-  await Promise.all(Array.from({ length: Math.min(4, totalChunks) }, uploadWorker));
-  
-  if (signal?.aborted) throw new DOMException('Upload cancelled', 'AbortError');
-
-  const fileRecord = {
-    id: fileId,
-    roomId,
-    fileName: file.name,
-    filePath: relativePath,
-    fileURL: `chunked:${fileId}:${totalChunks}`,
-    fileSize: file.size,
-    fileType: resolvedType,
-    isChunked: true,
-    chunkCount: totalChunks,
-    uploadedAt: serverTimestamp(),
-    clientCreatedAt,
-    senderId
-  };
-
-  if (firebaseReady && db) {
-    if (signal?.aborted) throw new DOMException('Upload cancelled', 'AbortError');
-    await setDoc(doc(db, 'rooms', roomId, 'files', fileId), fileRecord);
-    await addDoc(collection(db, 'rooms', roomId, 'messages'), {
-      roomId,
-      senderId,
-      senderName,
-      type: 'file',
-      fileName: file.name,
-      filePath: relativePath,
-      fileURL: `chunked:${fileId}:${totalChunks}`,
-      fileSize: file.size,
-      fileType: resolvedType,
-      isChunked: true,
-      chunkCount: totalChunks,
-      createdAt: serverTimestamp(),
-      clientCreatedAt
-    });
+    await publish(room, ref, uid, 'file', file.size, record, signal);
+    onProgress(100);
+  } catch (error) {
+    if (written.length) {
+      for (let i = 0; i < written.length; i += 8) {
+        const cleanup = writeBatch(db);
+        written.slice(i, i + 8).forEach(part => {
+          cleanup.delete(part);
+          cleanup.delete(doc(db, 'expiryTickets', part.id));
+        });
+        await cleanup.commit().catch(() => {});
+      }
+    }
+    throw error;
   }
-
-  onProgress(100);
-  return fileRecord;
 }
 
-export async function uploadRoomFile(roomId, file, onProgress = () => {}, signal = null, customSenderId = null, customSenderName = null, clientCreatedAt = Date.now()) {
-  if (signal?.aborted) throw new DOMException('Upload cancelled', 'AbortError');
-  const validation = validateFile(file);
-  if (!validation.valid) throw new Error(validation.message);
-  
-  const user = await ensureAnonymousUser();
-  const senderId = customSenderId || user?.uid || 'anon';
-  const defaultSenderName = /Android|iPhone|iPad/i.test(navigator.userAgent) ? 'Phone' : 'PC';
-  const senderName = customSenderName || defaultSenderName;
-  const resolvedType = getMimeType(file.name, file.type);
-  const relativePath = file.webkitRelativePath || file.name;
-  
-  // 1. Direct base64 for files <= 300 KB (safely within Firestore 1MB doc limit)
-  if (file.size <= 300 * 1024) {
-    const fileURL = await readFileAsDataURL(file, onProgress, signal);
-    if (signal?.aborted) throw new DOMException('Upload cancelled', 'AbortError');
-    const fileRecord = {
-      roomId,
-      fileName: file.name,
-      filePath: relativePath,
-      fileURL,
-      fileSize: file.size,
-      fileType: resolvedType,
-      uploadedAt: serverTimestamp(),
-      clientCreatedAt,
-      senderId
-    };
-
-    if (firebaseReady && db) {
-      if (signal?.aborted) throw new DOMException('Upload cancelled', 'AbortError');
-      await addDoc(collection(db, 'rooms', roomId, 'files'), fileRecord);
-      await addDoc(collection(db, 'rooms', roomId, 'messages'), {
-        roomId,
-        senderId,
-        senderName,
-        type: 'file',
-        fileName: file.name,
-        filePath: relativePath,
-        fileURL,
-        fileSize: file.size,
-        fileType: resolvedType,
-        createdAt: serverTimestamp(),
-        clientCreatedAt
-      });
-    }
-
-    onProgress(100);
-    return { ...fileRecord, mode: 'realtime' };
+export async function downloadChunks(code, fileId, mimeType, onProgress) {
+  const room = activeRoom(code);
+  const metadata = await getDocFromServer(doc(room.ref, 'entries', fileId));
+  const size = metadata.get('fileSize');
+  if (metadata.get('kind') !== 'file' || !Number.isSafeInteger(size) || size > MAX_FILE_SIZE) throw Error('Invalid file');
+  const parts = [];
+  let loaded = 0;
+  for (let i = 0; i < Math.ceil(size / chunkSize); i++) {
+    const part = await getDocFromServer(doc(room.ref, 'parts', fileId + '-' + i));
+    if (part.get('senderId') !== metadata.get('senderId')) throw Error('Missing file part');
+    const bytes = await unseal(room.key, part.ref.path, part.get('payload').toUint8Array());
+    parts.push(bytes);
+    loaded += bytes.length;
+    onProgress?.(loaded, size);
   }
-
-  // 2. Try Firebase Storage with 2.5s progress timeout guard; fallback to Firestore chunking
-  if (firebaseReady && storage && isStorageWorking !== false) {
-    let progressTimer = null;
-    let fallbackToChunks = false;
-    let uploadTask = null;
-    try {
-      const cleanFileName = file.name.replace(/[^a-zA-Z0-9_.-]/g, '_');
-      const storageRef = ref(storage, `rooms/${roomId}/${Date.now()}_${cleanFileName}`);
-      const safeFileName = file.name.replace(/[\r\n"]/g, '_');
-      const encodedFileName = encodeURIComponent(file.name);
-      uploadTask = uploadBytesResumable(storageRef, file, {
-        contentType: resolvedType,
-        contentDisposition: `attachment; filename="${safeFileName}"; filename*=UTF-8''${encodedFileName}`
-      });
-      
-      await new Promise((resolve, reject) => {
-        let hasMadeProgress = false;
-
-        const onAbort = () => {
-          clearTimeout(progressTimer);
-          try { uploadTask.cancel(); } catch {}
-          reject(new DOMException('Upload cancelled', 'AbortError'));
-        };
-
-        if (signal) {
-          if (signal.aborted) return onAbort();
-          signal.addEventListener('abort', onAbort, { once: true });
-        }
-
-        // Guard: If Storage makes no progress within 2.5s (e.g. 404 bucket or blocked), fall back to chunking
-        progressTimer = setTimeout(() => {
-          if (!hasMadeProgress) {
-            fallbackToChunks = true;
-            isStorageWorking = false;
-            try { uploadTask.cancel(); } catch {}
-            reject(new Error('Firebase Storage timeout: no progress within 2.5s'));
-          }
-        }, 2500);
-
-        uploadTask.on(
-          'state_changed',
-          snapshot => {
-            if (snapshot.bytesTransferred > 0) {
-              hasMadeProgress = true;
-              isStorageWorking = true;
-              clearTimeout(progressTimer);
-            }
-            const progress = snapshot.totalBytes > 0
-              ? Math.round((snapshot.bytesTransferred / snapshot.totalBytes) * 100)
-              : 0;
-            onProgress(Math.min(progress, 99));
-          },
-          error => {
-            clearTimeout(progressTimer);
-            if (signal) signal.removeEventListener('abort', onAbort);
-            if (signal?.aborted) {
-              reject(new DOMException('Upload cancelled', 'AbortError'));
-            } else if (fallbackToChunks) {
-              reject(new Error('Fallback to chunking'));
-            } else {
-              fallbackToChunks = true;
-              isStorageWorking = false;
-              reject(error);
-            }
-          },
-          () => {
-            clearTimeout(progressTimer);
-            if (signal) signal.removeEventListener('abort', onAbort);
-            if (signal?.aborted) {
-              reject(new DOMException('Upload cancelled', 'AbortError'));
-            } else {
-              resolve();
-            }
-          }
-        );
-      });
-      
-      if (signal?.aborted) throw new DOMException('Upload cancelled', 'AbortError');
-
-      const fileURL = await getDownloadURL(uploadTask.snapshot.ref);
-      const fileRecord = {
-        roomId,
-        fileName: file.name,
-        filePath: relativePath,
-        fileURL,
-        fileSize: file.size,
-        fileType: resolvedType,
-        uploadedAt: serverTimestamp(),
-        clientCreatedAt,
-        senderId
-      };
-
-      if (firebaseReady && db) {
-        if (signal?.aborted) throw new DOMException('Upload cancelled', 'AbortError');
-        await addDoc(collection(db, 'rooms', roomId, 'files'), fileRecord);
-        await addDoc(collection(db, 'rooms', roomId, 'messages'), {
-          roomId,
-          senderId,
-          senderName,
-          type: 'file',
-          fileName: file.name,
-          filePath: relativePath,
-          fileURL,
-          fileSize: file.size,
-          fileType: resolvedType,
-          createdAt: serverTimestamp(),
-          clientCreatedAt
-        });
-      }
-
-      onProgress(100);
-      return { ...fileRecord, mode: 'cloud' };
-    } catch (storageErr) {
-      if (signal?.aborted || (!fallbackToChunks && (storageErr.name === 'AbortError' || (storageErr.code === 'storage/canceled' && signal?.aborted)))) {
-        throw new DOMException('Upload cancelled', 'AbortError');
-      }
-      isStorageWorking = false;
-      console.warn('Firebase Storage upload unavailable or timed out, switching to Firestore chunking fallback:', storageErr);
-      return uploadInChunks(roomId, file, senderId, senderName, onProgress, signal, relativePath, clientCreatedAt);
-    }
-  }
-
-  // 3. Fallback to Firestore chunking for all file formats (.exe, .mp3, .mp4, .zip, etc.)
-  return uploadInChunks(roomId, file, senderId, senderName, onProgress, signal, relativePath, clientCreatedAt);
+  if (loaded !== size) throw Error('Incomplete file');
+  return new Blob(parts, { type: mimeType });
 }

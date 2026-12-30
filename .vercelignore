@@ -1,0 +1,13 @@
+.env*
+.git/
+node_modules/
+public/vendor/
+tests/
+TASKS.md
+LOOPFLOW_WORKING.json
+*-debug.log
+scripts/import-usage.mjs
+server/
+*.rules
+firebase.json
+firestore.indexes.json

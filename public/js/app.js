@@ -34,9 +34,9 @@ let deletedRoomCountdownInterval;
 let createRoomEnterTimer;
 let waitingCountdown;
 let stopMessages;
-let stopFiles;
 let stopRoomPresence;
 let stopCreateRoomWatch;
+let waitingRoomCode;
 let roomCountdownInterval;
 let currentRoomCode = null;
 let currentConnectionMode = lanMode ? 'lan' : 'firebase';
@@ -45,8 +45,6 @@ let stopLocalRoom;
 let currentSharedFiles = [];
 let latestRoomFiles = [];
 let isDownloadingAllFiles = false;
-let directFileBuffer = null;
-let directSharedMessages = [];
 let latestRoomMessages = [];
 const failedMessages = new Map();
 let activeUploadMessage = null;
@@ -67,10 +65,10 @@ function getSenderName() {
 window.loopFlowUserId ||= (lanMode && sessionStorage.getItem('loopflow_lan_id')) || makeClientId();
 if (lanMode) sessionStorage.setItem('loopflow_lan_id', window.loopFlowUserId);
 
-function chatUrl(code, creator = false) {
+function chatUrl(code) {
   const isLocalOrHtml = location.protocol === 'file:' || location.pathname.endsWith('.html');
   const route = isLocalOrHtml ? 'chat.html' : '/chat';
-  return `${route}?room=${encodeURIComponent(code)}${creator ? '&creator=1' : ''}`;
+  return route + '#room=' + encodeURIComponent(code);
 }
 
 function homeUrl() {
@@ -87,15 +85,10 @@ function roomErrorMessage(error, fallback) {
   return fallback;
 }
 
-async function handleRoomListenerError(error, roomId, fallback) {
-  if (error?.code === 'permission-denied') {
-    try {
-      const roomSnapshot = await cloud.getDoc(cloud.doc(cloud.db, 'rooms', roomId));
-      const room = roomSnapshot.exists() ? roomSnapshot.data() : null;
-      if (!room || room.status !== 'active' || (room.expiresAt?.toMillis && room.expiresAt.toMillis() <= Date.now())) return;
-    } catch {}
-  }
-  if (currentRoomCode === roomId) showToast(roomErrorMessage(error, fallback));
+function handleRoomListenerError(error, code) {
+  if (currentRoomCode !== code) return;
+  if (error?.code === 'permission-denied') return showRoomDeletedNotice();
+  showToast('Could not read a room update. Reload to reconnect.');
 }
 
 function showToast(message) {
@@ -143,6 +136,11 @@ function closeModal() {
   stopQrScanner();
   stopCreateRoomWatch?.();
   stopCreateRoomWatch = null;
+  if (waitingRoomCode) {
+    const code = waitingRoomCode;
+    waitingRoomCode = null;
+    void cloud.deleteRoom(code).catch(() => cloud.forgetRoom(code));
+  }
   clearInterval(waitingCountdown);
   clearTimeout(createRoomEnterTimer);
   createRoomEnterTimer = null;
@@ -197,7 +195,7 @@ function scannedRoom(value) {
   if (/^\d{3}\s?\d{3}$/.test(raw)) return { code: raw.replace(/\s/g, '') };
   try {
     const url = new URL(raw);
-    const code = url.searchParams.get('room');
+    const code = new URLSearchParams(url.hash.slice(1)).get('room') || url.searchParams.get('room');
     if (!/^\d{6}$/.test(code || '')) return null;
     if (url.searchParams.get('mode') !== 'lan') return { code };
     // Only open a LAN companion on a private IPv4 address after confirmation.
@@ -267,11 +265,17 @@ async function startQrScanner() {
   }
 }
 
+function shareLink(code, mode) {
+  if (mode !== 'lan') return location.origin + '/chat#room=' + code;
+  const origin = isRoomHost && sessionStorage.getItem('loopflow_lan_origin') || location.origin;
+  return origin + '/chat?room=' + code + '&mode=lan';
+}
+
 function openQRModal() {
   if (!currentRoomCode) return;
   const code = currentRoomCode;
   const formattedCode = `${code.slice(0, 3)} ${code.slice(3)}`;
-  const roomUrl = `${location.origin}/chat?room=${code}${currentConnectionMode === 'lan' ? '&mode=lan' : ''}`;
+  const roomUrl = shareLink(code, currentConnectionMode);
 
   openModal(`
     <div class="qr-modal-view">
@@ -335,6 +339,10 @@ function addQrLogo(container) {
 
 document.querySelector('.open-room-qr')?.addEventListener('click', openQRModal);
 
+function fileSource(url) {
+  return /^(?:data:[\w.+/-]*;base64,[A-Za-z0-9+/]*={0,2}|chunked:[A-Za-z0-9]{20}:\d+)$/.test(url) ? url : '#';
+}
+
 function renderMessages(messages) {
   const list = document.querySelector('#room-messages');
   if (!list) return;
@@ -385,7 +393,7 @@ function renderMessages(messages) {
     if (typeof message.clientCreatedAt === 'number') return message.clientCreatedAt;
     return 0;
   };
-  [...latestRoomMessages, ...directSharedMessages].forEach(message => {
+  latestRoomMessages.forEach(message => {
     if ((message.type === 'uploading-folder' || message.type === 'uploading') && message.status === 'cancelled') return;
     const path = String(message.filePath || '');
     if (message.type === 'file' && activeUploadMessages.some(upload =>
@@ -459,12 +467,12 @@ function renderMessages(messages) {
     if (message.type === 'failed') {
       return `<div class="room-message room-message-own">
         <div class="message-bubble"><p>${escapeHtml(message.content)}</p></div>
-        <button type="button" class="retry-send" data-retry="${message.id}">Message not sent · Retry</button>
+        <button type="button" class="retry-send" data-retry="${escapeHtml(message.id)}">Message not sent · Retry</button>
       </div>`;
     }
     if (message.type === 'folder') {
       const totalSize = message.folderFiles.reduce((total, file) => total + Number(file.fileSize || 0), 0);
-      return `<div class="room-message ${isOwn ? 'room-message-own' : ''}" data-message-id="${message.id || ''}">
+      return `<div class="room-message ${isOwn ? 'room-message-own' : ''}" data-message-id="${escapeHtml(message.id || '')}">
         ${!isOwn ? `<div class="message-sender-meta"><span class="message-sender">${escapeHtml(displaySenderName(message))}</span></div>` : ''}
         <div class="message-bubble-row">
           <div class="message-bubble message-bubble-file message-bubble-folder">
@@ -488,7 +496,7 @@ function renderMessages(messages) {
             <div class="upload-bubble-icon"><i data-lucide="circle-x"></i></div>
             <div class="upload-bubble-info">
               <span class="upload-bubble-name" title="${escapeHtml(message.folderName)}">${escapeHtml(message.folderName)}</span>
-              <span class="upload-bubble-size">${message.completedFiles || 0} of ${message.totalFiles || 0} files · Canceled</span>
+              <span class="upload-bubble-size">${Number(message.completedFiles) || 0} of ${Number(message.totalFiles) || 0} files · Canceled</span>
             </div>
           </div>
         </div>
@@ -502,7 +510,7 @@ function renderMessages(messages) {
             <div class="upload-bubble-icon"><i data-lucide="folder-open"></i></div>
             <div class="upload-bubble-info">
               <span class="upload-bubble-name" title="${escapeHtml(message.folderName)}">${escapeHtml(message.folderName)}</span>
-              <span class="upload-bubble-size">${message.completedFiles || 0} of ${message.totalFiles} files · Uploading…</span>
+              <span class="upload-bubble-size">${Number(message.completedFiles) || 0} of ${Number(message.totalFiles) || 0} files · Uploading…</span>
             </div>
             ${message.status === 'completed' ? '' : '<button type="button" class="upload-bubble-cancel" data-cancel-upload title="Cancel folder upload" aria-label="Cancel folder upload"><i data-lucide="x"></i></button>'}
           </div>
@@ -556,13 +564,13 @@ function renderMessages(messages) {
       const isImg = isImageFile(message.fileName, message.fileType) && !message.fileURL?.startsWith('chunked:');
       
       if (isImg) {
-        return `<div class="room-message ${isOwn ? 'room-message-own' : ''}${fileSettleClass}" data-message-id="${message.id || ''}">
+        return `<div class="room-message ${isOwn ? 'room-message-own' : ''}${fileSettleClass}" data-message-id="${escapeHtml(message.id || '')}">
           ${!isOwn ? `<div class="message-sender-meta"><span class="message-sender">${escapeHtml(displaySenderName(message))}</span></div>` : ''}
           <div class="message-bubble-row">
             <div class="message-bubble message-bubble-file message-bubble-image">
-              <a class="file-image-card shared-file-card" href="${message.fileURL}" data-filename="${escapeHtml(message.fileName)}" data-filetype="${escapeHtml(message.fileType || '')}" data-filesize="${Number(message.fileSize || 0)}" data-download-key="message:${escapeHtml(message.id || message.fileName)}" target="_blank" rel="noopener" download="${escapeHtml(message.fileName)}">
+              <a class="file-image-card shared-file-card" href="${fileSource(message.fileURL)}" data-filename="${escapeHtml(message.fileName)}" data-filetype="${escapeHtml(message.fileType || '')}" data-filesize="${Number(message.fileSize || 0)}" data-download-key="message:${escapeHtml(message.id || message.fileName)}" target="_blank" rel="noopener" download="${escapeHtml(message.fileName)}">
                 <div class="image-preview-wrap">
-                  <img class="file-preview-img" src="${message.fileURL}" alt="${escapeHtml(message.fileName)}" loading="lazy" onload="this.classList.add('is-loaded')">
+                  <img class="file-preview-img" src="${fileSource(message.fileURL)}" alt="${escapeHtml(message.fileName)}" loading="lazy" onload="this.classList.add('is-loaded')">
                   <div class="image-preview-overlay">
                     <span class="image-download-badge"><i data-lucide="download"></i> Download</span>
                   </div>
@@ -580,12 +588,12 @@ function renderMessages(messages) {
         </div>`;
       }
 
-      return `<div class="room-message ${isOwn ? 'room-message-own' : ''}${fileSettleClass}" data-message-id="${message.id || ''}">
+      return `<div class="room-message ${isOwn ? 'room-message-own' : ''}${fileSettleClass}" data-message-id="${escapeHtml(message.id || '')}">
         ${!isOwn ? `<div class="message-sender-meta"><span class="message-sender">${escapeHtml(displaySenderName(message))}</span></div>` : ''}
         <div class="message-bubble-row">
           <div class="message-bubble message-bubble-file">
-            <a class="shared-file-card" href="${message.fileURL}" data-filename="${escapeHtml(message.fileName)}" data-filetype="${escapeHtml(message.fileType || '')}" data-filesize="${Number(message.fileSize || 0)}" data-download-key="message:${escapeHtml(message.id || message.fileName)}" target="_blank" rel="noopener" download="${escapeHtml(message.fileName)}">
-              <span class="file-chip">${ext}</span>
+            <a class="shared-file-card" href="${fileSource(message.fileURL)}" data-filename="${escapeHtml(message.fileName)}" data-filetype="${escapeHtml(message.fileType || '')}" data-filesize="${Number(message.fileSize || 0)}" data-download-key="message:${escapeHtml(message.id || message.fileName)}" target="_blank" rel="noopener" download="${escapeHtml(message.fileName)}">
+              <span class="file-chip">${escapeHtml(ext)}</span>
               <div class="file-info-group">
                 <b class="file-card-title" title="${escapeHtml(message.fileName)}">${escapeHtml(message.fileName)}</b>
                 <small class="file-card-sub">${formatBytes(message.fileSize)}</small>
@@ -651,53 +659,6 @@ function renderMessages(messages) {
   }
 }
 
-function handleDirectMessage(message) {
-  if (message.type === 'file-start') {
-    directFileBuffer = { name: message.name, mime: message.mime || 'application/octet-stream', size: message.size, chunks: [], received: 0 };
-    return;
-  }
-  if (message.type === 'file-chunk' && directFileBuffer) {
-    directFileBuffer.chunks.push(message.data);
-    directFileBuffer.received += message.data.byteLength || 0;
-    return;
-  }
-  if (message.type === 'file-end' && directFileBuffer) {
-    const file = directFileBuffer;
-    directFileBuffer = null;
-    const url = URL.createObjectURL(new Blob(file.chunks, { type: file.mime }));
-    addDirectFileMessage(file.name, file.mime, file.size, url, 'remote-direct', file.senderName);
-  }
-  if (message.type === 'room-cleared') {
-    pendingCancellations.clear();
-    clearDirectFileMessages();
-    if (!isRoomHost) {
-      showToast('Host cleared the room');
-    }
-  }
-}
-
-function addDirectFileMessage(fileName, fileType, fileSize, fileURL, senderId, senderName) {
-  directSharedMessages.push({
-    id: `direct-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-    fileName: fileName || 'loopflow-file',
-    fileType: fileType || 'application/octet-stream',
-    fileSize: Number(fileSize || 0),
-    fileURL,
-    senderId,
-    senderName: senderName || (senderId === window.loopFlowUserId ? 'You' : 'Device'),
-    type: 'file',
-    createdAt: Date.now()
-  });
-  renderMessages(latestRoomMessages);
-}
-
-function clearDirectFileMessages() {
-  directSharedMessages.forEach(message => {
-    if (message.fileURL?.startsWith('blob:')) URL.revokeObjectURL(message.fileURL);
-  });
-  directSharedMessages = [];
-}
-
 async function handleFileCardClick(event, link, fileName = '', fileType = '') {
   const rawHref = link.getAttribute('href');
   if (!rawHref || rawHref === '#') return;
@@ -735,18 +696,6 @@ function triggerBlobDownload(blobUrl, fileName) {
   document.body.appendChild(tempA);
   tempA.click();
   tempA.remove();
-}
-
-function dataUrlToUint8Array(dataUrl) {
-  const base64 = dataUrl.split(',')[1] || dataUrl;
-  const binary = atob(base64);
-  const bytes = new Uint8Array(binary.length);
-
-  for (let i = 0; i < binary.length; i++) {
-    bytes[i] = binary.charCodeAt(i);
-  }
-
-  return bytes;
 }
 
 function downloadProgressNodes(key) {
@@ -806,24 +755,7 @@ function finishDownloadProgress(element, status) {
 }
 
 async function downloadChunkedFile(roomId, fileId, mimeType = 'application/octet-stream', fileName = 'download', onProgress = null) {
-  const fileSnapshot = await cloud.getDoc(cloud.doc(cloud.db, 'rooms', roomId, 'files', fileId));
-  if (!fileSnapshot.exists()) throw new Error('File metadata is missing.');
-  const metadata = fileSnapshot.data();
-  const chunkCount = Number(metadata.chunkCount || 0);
-  const totalBytes = Number(metadata.fileSize || 0);
-  if (!Number.isSafeInteger(chunkCount) || chunkCount < 0) throw new Error('File chunk metadata is invalid.');
-  const byteArrays = [];
-  let loadedBytes = 0;
-  for (let index = 0; index < chunkCount; index++) {
-    const chunkId = String(index).padStart(6, '0');
-    const chunkSnapshot = await cloud.getDoc(cloud.doc(cloud.db, 'rooms', roomId, 'files', fileId, 'chunks', chunkId));
-    if (!chunkSnapshot.exists()) throw new Error(`Missing file part ${index + 1}`);
-    const bytes = dataUrlToUint8Array(String(chunkSnapshot.data().data || ''));
-    byteArrays.push(bytes);
-    loadedBytes += bytes.byteLength;
-    onProgress?.(loadedBytes, totalBytes);
-  }
-  return new Blob(byteArrays, { type: mimeType || 'application/octet-stream' });
+  return cloud.downloadChunks(roomId, fileId, mimeType, onProgress);
 }
 
 function looksLikeCode(content) {
@@ -917,13 +849,13 @@ function renderFiles(files) {
     const isImg = isImageFile(file.fileName, file.fileType) && !file.fileURL?.startsWith('chunked:');
     const ext = (file.fileName?.split('.').pop() || 'FILE').slice(0, 4).toUpperCase();
     const preview = isImg
-      ? `<img class="file-preview" src="${file.fileURL}" alt="" loading="lazy" onload="this.classList.add('is-loaded')">`
+      ? `<img class="file-preview" src="${fileSource(file.fileURL)}" alt="" loading="lazy" onload="this.classList.add('is-loaded')">`
       : file.fileType?.startsWith('video/') && file.fileURL && !file.fileURL.startsWith('chunked:')
-        ? `<video class="file-preview" src="${file.fileURL}" muted preload="metadata"></video>`
+        ? `<video class="file-preview" src="${fileSource(file.fileURL)}" muted preload="metadata"></video>`
         : file.fileType?.startsWith('audio/')
           ? '<span class="file-chip"><i data-lucide="music"></i></span>'
-          : `<span class="file-chip">${ext}</span>`;
-    return `<a class="shared-file-card" href="${file.fileURL || '#'}" data-filename="${escapeHtml(file.fileName)}" data-filetype="${escapeHtml(file.fileType || '')}" data-filesize="${Number(file.fileSize || 0)}" data-download-key="sidebar-file:${escapeHtml(file.id || file.fileName)}" target="_blank" rel="noopener" download="${escapeHtml(file.fileName)}">${preview}<div><b title="${escapeHtml(file.fileName)}">${fileLabel(file.fileName)}</b><small>${formatBytes(file.fileSize)}</small></div><i data-lucide="download"></i></a>`;
+          : `<span class="file-chip">${escapeHtml(ext)}</span>`;
+    return `<a class="shared-file-card" href="${fileSource(file.fileURL)}" data-filename="${escapeHtml(file.fileName)}" data-filetype="${escapeHtml(file.fileType || '')}" data-filesize="${Number(file.fileSize || 0)}" data-download-key="sidebar-file:${escapeHtml(file.id || file.fileName)}" target="_blank" rel="noopener" download="${escapeHtml(file.fileName)}">${preview}<div><b title="${escapeHtml(file.fileName)}">${fileLabel(file.fileName)}</b><small>${formatBytes(file.fileSize)}</small></div><i data-lucide="download"></i></a>`;
   });
   list.innerHTML = folderCards.concat(fileCards).join('') || '<div class="files-empty">No files shared yet</div>';
   window.lucide?.createIcons();
@@ -1019,27 +951,6 @@ async function getFileBlob(file, onProgress = null) {
     const blob = dataUrlToBlob(fileUrl, mimeType);
     onProgress?.(blob.size, blob.size);
     return blob;
-  }
-  if (fileUrl.startsWith('http://') || fileUrl.startsWith('https://')) {
-    const response = await fetch(fileUrl);
-    if (!response.ok) throw new Error(`Could not retrieve ${file.fileName || 'file'}`);
-    const contentLength = Number(response.headers.get('content-length') || file.fileSize || 0);
-    if (!response.body) {
-      const blob = await response.blob();
-      onProgress?.(blob.size, contentLength || blob.size);
-      return blob;
-    }
-    const reader = response.body.getReader();
-    const chunks = [];
-    let loaded = 0;
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      chunks.push(value);
-      loaded += value.byteLength;
-      onProgress?.(loaded, contentLength);
-    }
-    return new Blob(chunks, { type: response.headers.get('content-type') || mimeType });
   }
   throw new Error(`Unsupported file source for ${file.fileName || 'file'}`);
 }
@@ -1170,12 +1081,17 @@ async function openCreateRoom(event) {
       const hasLocal = await localBridgeAvailable();
       if (modal.hidden || !button.isConnected) return;
       if (hasLocal) {
+        if (!window.confirm('Create an unencrypted LAN room? Only use this on a trusted private network.')) {
+          closeModal();
+          return;
+        }
         const localRoom = await createLocalRoomWithExpiry(lifetimeMinutes);
         if (modal.hidden || !button.isConnected) {
           await deleteLocalRoom(localRoom.roomId);
           return;
         }
-        const localUrl = `http://${localRoom.address}:${localRoom.port}/chat?room=${localRoom.roomId}&mode=lan&creator=1`;
+        sessionStorage.setItem('loopflow_lan_origin', 'http://' + localRoom.address + ':' + localRoom.port);
+        const localUrl = '/chat?room=' + localRoom.roomId + '&mode=lan&creator=1';
         location.assign(localUrl);
         return;
       }
@@ -1187,7 +1103,8 @@ async function openCreateRoom(event) {
         await cloud.deleteRoom(code);
         return;
       }
-      const roomUrl = `${location.origin}${location.pathname.startsWith('/chat') ? '/chat' : location.pathname}?room=${code}`;
+      waitingRoomCode = code;
+      const roomUrl = location.origin + '/chat#room=' + code;
       const formattedCode = `${code.slice(0, 3)} ${code.slice(3)}`;
       renderCreateRoomState('room-created', `<div class="room-create-screen-enter"><div class="room-share-header"><div class="eyebrow">ROOM CREATED</div><h2 class="modal-title" id="modal-title">Share your room.</h2><p class="modal-copy"><span id="waiting-expiry" role="timer"></span></p></div><div class="room-share-layout"><div class="room-share-qr-column"><div class="qr-large-card create-room-qr" id="create-room-qr"></div></div><div class="room-share-details"><p class="create-room-code">Room <span class="room-code-digits">${escapeHtml(formattedCode)}</span></p><div class="create-room-waiting" role="status" aria-live="polite"><span class="create-room-pulse" aria-hidden="true"></span><span id="create-room-waiting">Ready to connect</span></div><div class="modal-actions"><button class="button button-primary" id="enter-created-room" type="button">Enter room now</button></div></div></div></div>`);
       focusDialog();
@@ -1233,6 +1150,7 @@ async function openCreateRoom(event) {
           createRoomEnterTimer = null;
           if (modal.hidden) return;
           if (Date.now() >= expiry) return endWaiting();
+          waitingRoomCode = null;
           openChat(code, { creator: true });
           requestAnimationFrame(() => closeModal());
         }, participantJoined ? 1100 : 700);
@@ -1241,7 +1159,7 @@ async function openCreateRoom(event) {
       if (createdRoom.mode === 'firebase') {
         stopCreateRoomWatch = cloud.watchRoom(code, room => {
           if (!room || room.status !== 'active') return endWaiting();
-          if ((Number(room.activeUsers) > 1 || (room.devices?.length || 0) > 1)) {
+          if (Number(room.activeUsers) > 1) {
             enterCreatedRoom(true);
           }
         }, error => console.warn('Room join watcher failed:', error));
@@ -1266,7 +1184,7 @@ function openQrRoomConfirmation({ code, localOrigin }) {
   const formattedCode = code.slice(0, 3) + ' ' + code.slice(3);
   openModal('<div class="qr-room-found"><span class="qr-room-found-mark"><i data-lucide="scan-line"></i></span><div class="eyebrow">QR SCANNED</div><h2 class="modal-title" id="modal-title">Room found</h2><p class="modal-copy">Room <strong>' + escapeHtml(formattedCode) + '</strong> is ready. Would you like to join?</p><div class="modal-actions"><button class="button button-ghost" id="qr-room-cancel" type="button">Cancel</button><button class="button button-primary" id="qr-room-join" type="button">Join room</button></div></div>');
   if (localOrigin) {
-    modalContent.querySelector('.modal-copy').textContent = 'Join room ' + formattedCode + ' on ' + localOrigin + '?';
+    modalContent.querySelector('.modal-copy').textContent = 'Join room ' + formattedCode + ' on ' + localOrigin + '? This local connection is unencrypted.';
   }
   modalContent.querySelector('#qr-room-cancel')?.addEventListener('click', () => openJoinRoom(code));
   modalContent.querySelector('#qr-room-join')?.addEventListener('click', event => {
@@ -1292,12 +1210,12 @@ async function connectToRoom(code, button) {
     const hasLocal = await localBridgeAvailable();
     if (!isCurrent()) return;
     if (hasLocal) {
-      try {
-        await joinLocalRoom(code, false);
-        mode = 'lan';
-      } catch {
-        // A device with a LAN companion can also join a cloud room.
+      if (!window.confirm('Join an unencrypted local room? Only continue on a trusted private network.')) {
+        closeModal();
+        return;
       }
+      await joinLocalRoom(code, true);
+      mode = 'lan';
     }
     if (!isCurrent()) return;
     if (mode === 'firebase') {
@@ -1339,10 +1257,10 @@ function openChat(code, { creator = false, mode = lanMode ? 'lan' : 'firebase' }
     chatView.hidden = false;
     window.scrollTo({ top: 0, behavior: 'smooth' });
     try {
-      history.pushState({ room: code }, '', mode === 'lan' ? `/chat?room=${code}&mode=lan${isRoomHost ? '&creator=1' : ''}` : chatUrl(code, isRoomHost));
+      history.pushState({ room: code }, '', mode === 'lan' ? `/chat?room=${code}&mode=lan${isRoomHost ? '&creator=1' : ''}` : chatUrl(code));
     } catch {}
   } else if (!isChatPage) {
-    location.assign(mode === 'lan' ? `${lanOrigin}/chat?room=${code}&mode=lan${isRoomHost ? '&creator=1' : ''}` : chatUrl(code, isRoomHost));
+    location.assign(mode === 'lan' ? `${lanOrigin}/chat?room=${code}&mode=lan${isRoomHost ? '&creator=1' : ''}` : chatUrl(code));
     return;
   }
   chatView.inert = false;
@@ -1350,12 +1268,8 @@ function openChat(code, { creator = false, mode = lanMode ? 'lan' : 'firebase' }
   currentConnectionMode = mode;
   const clearRoomButton = document.querySelector('#clear-room-btn');
   if (clearRoomButton) clearRoomButton.hidden = !isRoomHost;
-  if (mode === 'firebase') {
-    cloud.connectDirectRoom(code, isRoomHost, { onMessage: handleDirectMessage }).catch(() => {});
-  }
   stopLocalRoom?.();
   stopMessages?.();
-  stopFiles?.();
   stopRoomPresence?.();
   clearInterval(roomCountdownInterval);
 
@@ -1367,7 +1281,7 @@ function openChat(code, { creator = false, mode = lanMode ? 'lan' : 'firebase' }
   selectRoomTab('chat');
 
   // Update URL state
-  history.replaceState({ room: code }, '', mode === 'lan' ? `/chat?room=${code}&mode=lan${isRoomHost ? '&creator=1' : ''}` : chatUrl(code, isRoomHost));
+  if (mode === 'firebase') history.replaceState({ room: code }, '', location.pathname);
 
   // Format code display
   const formattedCode = `${code.slice(0, 3)} ${code.slice(3)}`;
@@ -1378,7 +1292,7 @@ function openChat(code, { creator = false, mode = lanMode ? 'lan' : 'firebase' }
   const qrContainer = document.querySelector('#chat-qr-container');
   if (qrContainer && window.QRCode) {
     qrContainer.innerHTML = '';
-    new window.QRCode(qrContainer, { text: `${location.origin}/chat?room=${code}${mode === 'lan' ? '&mode=lan' : ''}`, width: 256, height: 256, colorDark: '#0f172a', colorLight: '#ffffff', correctLevel: window.QRCode.CorrectLevel.H });
+    new window.QRCode(qrContainer, { text: shareLink(code, mode), width: 256, height: 256, colorDark: '#0f172a', colorLight: '#ffffff', correctLevel: window.QRCode.CorrectLevel.H });
   } else if (qrContainer) {
     const share = qrContainer.closest('button');
     share.textContent = 'Share link';
@@ -1455,14 +1369,9 @@ function openChat(code, { creator = false, mode = lanMode ? 'lan' : 'firebase' }
       if (currentRoomCode !== code) return;
       if (!user) throw new Error('Could not sign in. Reload to try again.');
       window.loopFlowUserId = user.uid;
-      stopMessages = cloud.onSnapshot(cloud.query(cloud.collection(cloud.db, 'rooms', code, 'messages'), cloud.orderBy('createdAt')), snapshot => {
-        renderMessages(snapshot.docs.map(item => ({ id: item.id, ...item.data({ serverTimestamps: 'estimate' }) })));
-      }, error => { void handleRoomListenerError(error, code, 'Messages stopped updating. Reload to reconnect.'); });
-
-      stopFiles = cloud.onSnapshot(cloud.query(cloud.collection(cloud.db, 'rooms', code, 'files'), cloud.orderBy('uploadedAt', 'desc')), snapshot => {
-        renderFiles(snapshot.docs.map(item => ({ id: item.id, ...item.data() })));
-      }, error => { void handleRoomListenerError(error, code, 'Files stopped updating. Reload to reconnect.'); });
-
+      stopMessages = cloud.watchEntries(code, renderMessages, renderFiles,
+        error => handleRoomListenerError(error, code));
+      let clearing = false;
       stopRoomPresence = cloud.watchRoom(code, room => {
         if (!room) {
           if (currentRoomCode === code) {
@@ -1474,13 +1383,22 @@ function openChat(code, { creator = false, mode = lanMode ? 'lan' : 'firebase' }
           if (currentRoomCode === code) showRoomDeletedNotice(room.status !== 'deleted');
           return;
         }
+        if (!isRoomHost && room.clearing && !clearing) {
+          currentUploadController?.abort();
+          pendingCancellations.clear();
+          failedMessages.clear();
+          showToast('Host cleared the room');
+        }
+        clearing = room.clearing;
         if (room.ownerId) isRoomHost = room.ownerId === user.uid;
         const clearRoomButton = document.querySelector('#clear-room-btn');
         if (clearRoomButton) clearRoomButton.hidden = !isRoomHost;
         setRoomExpiry(room.expiresAt);
         updateDeviceCount(room.activeUsers);
       }, error => {
-        if (currentRoomCode === code) showRoomError(roomErrorMessage(error, 'Could not load room details.'));
+        if (currentRoomCode !== code) return;
+        if (error.code === 'permission-denied') showRoomDeletedNotice();
+        else showRoomError(roomErrorMessage(error, 'Could not load room details.'));
       });
     }).catch(error => showRoomError(roomErrorMessage(error, 'Could not connect.')));
   } else {
@@ -1497,13 +1415,11 @@ async function leaveRoom() {
   const wasHost = isRoomHost;
 
   stopMessages?.();
-  stopFiles?.();
   stopRoomPresence?.();
   stopLocalRoom?.();
   clearInterval(roomCountdownInterval);
   currentRoomCode = null;
   isRoomHost = false;
-  cloud?.closeDirectRoom();
 
   chatView.inert = true;
   currentUploadController?.abort();
@@ -1529,7 +1445,7 @@ async function requestLeaveRoom() {
     title: isRoomHost ? 'Leave and close this room?' : 'Leave this room?',
     message: isRoomHost
       ? 'Both devices will lose access to the chat. Stored copies may remain.'
-      : 'You can rejoin later with the room code while the room is still open.',
+      : 'To rejoin a cloud room, request access and verify the new number with the host.',
     confirmLabel: isRoomHost ? 'Close room' : 'Leave room'
   });
   if (confirmed) await leaveRoom();
@@ -1537,14 +1453,22 @@ async function requestLeaveRoom() {
 
 function showRoomDeletedNotice(expired = false) {
   if (currentRoomCode === null) return;
+  if (currentConnectionMode === 'firebase') cloud.forgetRoom(currentRoomCode);
+  history.replaceState(null, '', location.pathname);
+  latestRoomMessages = [];
+  latestRoomFiles = [];
+  currentSharedFiles = [];
+  failedMessages.clear();
+  pendingCancellations.clear();
+  document.querySelector('#room-message').value = '';
+  document.querySelector('#room-files').replaceChildren();
+  document.querySelector('#room-messages')?.replaceChildren();
   stopMessages?.();
-  stopFiles?.();
   stopRoomPresence?.();
   stopLocalRoom?.();
   clearInterval(roomCountdownInterval);
   currentRoomCode = null;
   isRoomHost = false;
-  cloud?.closeDirectRoom();
   clearInterval(deletedRoomCountdownInterval);
   closeModal();
   currentUploadController?.abort();
@@ -1580,7 +1504,6 @@ function leaveRoomCleanup() {
   activeUploadMessages = [];
   pendingCancellations.clear();
   cancelledUploadMessages = [];
-  clearDirectFileMessages();
   document.body.classList.remove('in-chat');
   if (isChatPage) {
     location.assign(homeUrl());
@@ -1592,13 +1515,8 @@ function leaveRoomCleanup() {
   }
 }
 
-// Refresh and tab close leave the host's room available until explicit
-// closure or expiry. Guests release their slot when navigating away.
-window.addEventListener('pagehide', () => {
-  if (currentRoomCode && !isRoomHost && currentConnectionMode === 'firebase') {
-    cloud.leaveRoomPresence(currentRoomCode).catch(() => {});
-  }
-});
+// A restored browser snapshot must revalidate membership before rendering content.
+window.addEventListener('pageshow', event => { if (event.persisted && isChatPage) location.reload(); });
 
 document.querySelector('.simple-room-brand')?.addEventListener('click', event => {
   if (!currentRoomCode || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
@@ -1651,13 +1569,7 @@ async function clearRoomContent() {
     currentUploadController?.abort();
     if (currentConnectionMode === 'lan') await clearLocalRoom(currentRoomCode);
     else await cloud.clearRoomData(currentRoomCode);
-    
-    // Notify participants via WebRTC for Firebase mode
-    if (currentConnectionMode === 'firebase') {
-      cloud.sendRoomCleared();
-    }
-    
-    clearDirectFileMessages();
+
     latestRoomMessages = [];
     failedMessages.clear();
     pendingCancellations.clear();
@@ -1789,15 +1701,7 @@ async function sendMessage(content, retryId) {
       const user = await cloud.ensureAnonymousUser();
       if (currentRoomCode !== roomId) return;
       if (!user) throw new Error('Unable to connect. Retry your message.');
-      await cloud.addDoc(cloud.collection(cloud.db, 'rooms', roomId, 'messages'), {
-        roomId,
-        senderId: user.uid,
-        senderName: getSenderName(),
-        type: 'text',
-        content,
-        createdAt: cloud.serverTimestamp(),
-        clientCreatedAt
-      });
+      await cloud.sendRoomMessage(roomId, { senderName: getSenderName(), type: 'text', content, clientCreatedAt });
     }
     if (retryId) {
       failedMessages.delete(retryId);
@@ -1966,13 +1870,7 @@ async function markActiveUploadCancelled() {
       const user = await cloud.ensureAnonymousUser();
       if (user) {
         const { id, ...record } = cancelledMessage;
-        await cloud.addDoc(cloud.collection(cloud.db, 'rooms', currentRoomCode, 'messages'), {
-          ...record,
-          senderId: user.uid,
-          roomId: currentRoomCode,
-          createdAt: cloud.serverTimestamp(),
-          clientCreatedAt: cancelledMessage.clientCreatedAt || Date.now()
-        });
+        await cloud.sendRoomMessage(currentRoomCode, record);
       }
     }
   } catch (error) {
@@ -2296,6 +2194,7 @@ modal?.addEventListener('click', event => { if (event.target === modal) closeMod
 document.addEventListener('keydown', event => { if (event.key === 'Escape') closeModal(); });
 
 // Theme toggle
+localStorage.removeItem('loopflow_device_id');
 const savedTheme = localStorage.getItem('loopflow_theme');
 if (savedTheme === 'dark') document.documentElement.classList.add('dark');
 
@@ -2311,10 +2210,8 @@ document.querySelectorAll('#theme-toggle, #chat-theme-toggle').forEach(btn => {
 function showRoomError(message) {
   stopLocalRoom?.();
   stopMessages?.();
-  stopFiles?.();
   stopRoomPresence?.();
   clearInterval(roomCountdownInterval);
-  cloud?.closeDirectRoom();
   currentRoomCode = null;
   isRoomHost = false;
   closeModal();
@@ -2329,21 +2226,32 @@ function showRoomError(message) {
 
 async function startRoom() {
   const params = new URLSearchParams(location.search);
-  const code = params.get('room')?.replace(/\s/g, '');
+  const reload = performance.getEntriesByType('navigation')[0]?.type === 'reload';
+  const code = (new URLSearchParams(location.hash.slice(1)).get('room') || params.get('room') || (reload ? history.state?.room : null))?.replace(/\s/g, '');
   if (!/^\d{6}$/.test(code || '')) {
     if (isChatPage) location.replace(homeUrl());
     else if (params.has('room')) openJoinRoom();
     return;
   }
   if (!isChatPage) {
-    location.replace(chatUrl(code) + (lanMode ? '&mode=lan' : ''));
+    location.replace(lanMode ? '/chat?mode=lan&room=' + code : chatUrl(code));
     return;
   }
   const creator = params.get('creator') === '1';
   try {
     if (!lanMode) {
       await loadCloud();
-      const joined = await cloud.joinRoom(code);
+      history.replaceState({ room: code }, '', location.pathname);
+      const joined = await cloud.joinRoom(code, { showVerification(number) {
+        const notice = document.createElement('section');
+        notice.className = 'room-empty pairing-check';
+        notice.setAttribute('role', 'status');
+        notice.innerHTML = '<b>Check both screens</b><h2>' + escapeHtml(number) +
+          '</h2><p>Approve this number on the host device within one minute. Decline if the numbers differ.</p><a href="/">Cancel</a>';
+        chatView.hidden = true;
+        chatView.before(notice);
+        return () => { notice.remove(); chatView.hidden = false; };
+      } });
       const owner = joined?.room?.ownerId;
       const isOwner = owner ? owner === (await cloud.ensureAnonymousUser())?.uid : creator;
       openChat(code, { creator: isOwner });

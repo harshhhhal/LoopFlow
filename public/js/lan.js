@@ -8,7 +8,7 @@ export const lanMode = roomParams.get('mode') === 'lan';
 // A device that opens the LAN server directly (for example, by typing its
 // address instead of scanning its QR code) must keep talking to that server,
 // not to its own localhost.
-export const lanOrigin = (lanMode || isLocalBridgePage) ? location.origin : `http://127.0.0.1:${DEFAULT_LAN_PORT}`;
+export const lanOrigin = location.origin;
 
 async function request(path, options = {}) {
   const { signal = AbortSignal.timeout(12000), ...restOptions } = options;
@@ -18,6 +18,7 @@ async function request(path, options = {}) {
     headers: { 'Content-Type': 'application/json', ...(options.headers || {}) }
   });
   if (!response.ok) {
+    if (response.status === 403) throw new RoomNotice('This local room is full or access was denied.');
     if (response.status === 404) throw new RoomNotice('This room has closed or expired.');
     if (response.status === 413) throw new RoomNotice(path.endsWith('/messages')
       ? 'Shorten the message to 10,000 characters or fewer.' : FILE_LIMIT_MESSAGE);
@@ -29,6 +30,7 @@ async function request(path, options = {}) {
 
 export async function localBridgeAvailable() {
   if (lanMode) return true;
+  if (!isLocalBridgePage) return false;
   try {
     const response = await fetch(`${lanOrigin}/api/health`, { signal: AbortSignal.timeout(700) });
     return response.ok;
@@ -36,7 +38,7 @@ export async function localBridgeAvailable() {
 }
 
 export function createLocalRoomWithExpiry(minutes = 30) { return request('/api/rooms', { method: 'POST', body: JSON.stringify({ lifetimeMinutes: minutes }) }); }
-export function joinLocalRoom(roomId, joinsRoom = true) { return request(`/api/rooms/${roomId}${joinsRoom ? '?join=1' : ''}`, { method: 'GET' }); }
+export function joinLocalRoom(roomId, joinsRoom = true) { return request(`/api/rooms/${roomId}${joinsRoom ? '?join=1' : ''}`, { method: joinsRoom ? 'POST' : 'GET' }); }
 export function deleteLocalRoom(roomId) { return request(`/api/rooms/${roomId}`, { method: 'DELETE' }); }
 export function clearLocalRoom(roomId) { return request(`/api/rooms/${roomId}/clear`, { method: 'POST', body: '{}' }); }
 export function sendLocalMessage(roomId, content, senderName, senderId, message = null) { return request(`/api/rooms/${roomId}/messages`, { method: 'POST', body: JSON.stringify({ content, senderName, senderId, message }) }); }

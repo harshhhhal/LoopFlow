@@ -8,6 +8,7 @@ service cloud.firestore {
 
     function isAdmin() {
       return signedIn()
+        && 'email_verified' in request.auth.token
         && request.auth.token.email_verified == true
         && request.auth.token.firebase.sign_in_provider == 'google.com'
         && request.auth.token.email in [
@@ -16,79 +17,157 @@ service cloud.firestore {
         ];
     }
 
-    function roomExists(roomId) {
-      return exists(/databases/$(database)/documents/rooms/$(roomId));
+    function session(id) {
+      return get(/databases/$(database)/documents/sessions/$(id)).data;
+    }
+    function active(s) {
+      return s.status == 'active' && s.expiresAt > request.time;
+    }
+    function member(s) {
+      return signedIn() && request.auth.uid in [s.ownerId, s.guestId];
+    }
+    function writable(s) {
+      return member(s) && active(s) && !s.clearing;
+    }
+    function host(id) {
+      return signedIn() && session(id).ownerId == request.auth.uid;
+    }
+    function validInvite(code, d) {
+      let s = getAfter(/databases/$(database)/documents/sessions/$(d.sessionId)).data;
+      return signedIn() && code.matches('[0-9]{6}')
+        && d.keys().hasOnly(['sessionId', 'publicKey', 'expiresAt'])
+        && d.publicKey is string && d.publicKey.size() == 88
+        && s.createdAt == request.time && s.ownerId == request.auth.uid && s.expiresAt == d.expiresAt;
+    }
+    match /invites/{code} {
+      allow list: if isAdmin() && resource.data.expiresAt <= request.time;
+      allow get: if signedIn() && resource.data.expiresAt > request.time && active(session(resource.data.sessionId));
+      allow create: if validInvite(code, request.resource.data);
+      allow update: if resource.data.expiresAt <= request.time && validInvite(code, request.resource.data);
+      allow delete: if host(resource.data.sessionId) || (isAdmin() && resource.data.expiresAt <= request.time);
+    }
+    match /cleanup/{id} {
+      allow read: if isAdmin() && resource.data.expiresAt <= request.time;
+      allow delete: if isAdmin() && !active(session(id));
+      allow create: if signedIn() && request.resource.data.keys().hasOnly(['code','expiresAt'])
+        && request.resource.data.code.matches('[0-9]{6}')
+        && getAfter(/databases/$(database)/documents/invites/$(request.resource.data.code)).data.sessionId == id
+        && getAfter(/databases/$(database)/documents/sessions/$(id)).data.ownerId == request.auth.uid
+        && getAfter(/databases/$(database)/documents/sessions/$(id)).data.expiresAt == request.resource.data.expiresAt;
+    }
+    // Random IDs and deadlines only. Expired payloads can be removed blindly.
+    match /expiryTickets/{ticket} {
+      function linked(d) {
+        let s = session(d.sessionId);
+        return writable(s) && d.expiresAt == s.expiresAt
+          && d.keys().hasOnly(['sessionId','kind','expiresAt'])
+          && d.kind in ['entries','parts']
+          && getAfter(/databases/$(database)/documents/sessions/$(d.sessionId)/$(d.kind)/$(ticket)).data.senderId == request.auth.uid;
+      }
+      allow create: if linked(request.resource.data);
+      allow read: if resource.data.expiresAt <= request.time || isAdmin() || host(resource.data.sessionId);
+      allow delete: if resource == null || !existsAfter(/databases/$(database)/documents/sessions/$(resource.data.sessionId)/$(resource.data.kind)/$(ticket));
+    }
+    function tracked(id, item, kind) {
+      let ticket = getAfter(/databases/$(database)/documents/expiryTickets/$(item)).data;
+      return ticket.sessionId == id && ticket.kind == kind;
+    }
+    match /pairings/{id} {
+      function validRequest(d) {
+        let s = session(id);
+        return signedIn() && active(s) && s.guestId == null && s.ownerId != request.auth.uid
+          && d.keys().hasOnly(['uid','publicKey','sentAt','wrapped'])
+          && d.uid == request.auth.uid && d.sentAt == request.time && d.wrapped == null
+          && d.publicKey is string && d.publicKey.size() == 88;
+      }
+      allow get: if signedIn() && active(session(id)) && (host(id) || resource.data.uid == request.auth.uid);
+      allow create: if validRequest(request.resource.data);
+      allow update: if resource.data.sentAt + duration.value(60, 's') <= request.time && validRequest(request.resource.data);
+      allow update: if host(id) && active(session(id)) && resource.data.wrapped == null
+        && resource.data.sentAt + duration.value(60, 's') > request.time
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['wrapped'])
+        && request.resource.data.wrapped is string && request.resource.data.wrapped.size() == 80
+        && getAfter(/databases/$(database)/documents/sessions/$(id)).data.guestId == resource.data.uid;
+      allow delete: if (isAdmin() && !active(session(id))) || host(id) || (member(session(id)) && resource.data.uid == request.auth.uid
+        && getAfter(/databases/$(database)/documents/sessions/$(id)).data.guestId == null);
     }
 
-    function roomIsActive(roomId) {
-      return roomExists(roomId)
-        && get(/databases/$(database)/documents/rooms/$(roomId)).data.status == 'active'
-        && get(/databases/$(database)/documents/rooms/$(roomId)).data.expiresAt > request.time;
-    }
-
-    match /rooms/{roomId} {
-      allow create: if signedIn()
-        && request.resource.data.keys().hasOnly([
-          'roomId', 'createdAt', 'expiresAt', 'activeUsers', 'devices',
-          'ownerDeviceId', 'status', 'lifetimeMinutes', 'ownerId'
-        ])
-        && request.resource.data.roomId == roomId
-        && request.resource.data.ownerId == request.auth.uid
-        && request.resource.data.createdAt == request.time
-        && request.resource.data.expiresAt is timestamp
-        && request.resource.data.expiresAt > request.time
-        && request.resource.data.lifetimeMinutes in [10, 30, 60, 120]
-        && request.resource.data.activeUsers == 1
-        && request.resource.data.status == 'active'
-        && request.resource.data.devices is list
-        && request.resource.data.devices.size() == 1
-        && request.resource.data.devices[0] == request.resource.data.ownerDeviceId;
-
-      allow read: if signedIn();
-
-      allow update: if isAdmin()
-        && resource.data.status == 'active'
-        && request.resource.data.status == 'expired'
-        && request.resource.data.activeUsers == 0
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'activeUsers']);
-
-      allow update: if signedIn()
-        && resource.data.status == 'active'
-        && request.resource.data.diff(resource.data).affectedKeys()
-          .hasOnly(['devices', 'activeUsers', 'status'])
-        && (
-          (
-            request.resource.data.status == 'active'
-            && resource.data.expiresAt > request.time
-            && request.resource.data.devices is list
-            && request.resource.data.devices.size() <= 2
-            && request.resource.data.activeUsers == request.resource.data.devices.size()
-          )
-          || (
-            request.resource.data.status == 'deleted'
-            && request.resource.data.activeUsers == 0
-          )
+    // Reports use the random session ID. No join codes, keys or payloads belong here.
+    match /sessions/{id} {
+      function validSession(d) {
+        return id.matches('[A-Za-z0-9]{20}') && signedIn()
+          && d.keys().hasOnly(['ownerId','guestId','activeUsers','createdAt','expiresAt','lifetimeMinutes','status','clearing'])
+          && d.ownerId == request.auth.uid && d.guestId == null && d.activeUsers == 1 && d.clearing == false
+          && d.createdAt == request.time && d.status == 'active'
+          && d.lifetimeMinutes in [10,30,60,120] && d.expiresAt > request.time
+          && d.expiresAt <= request.time + duration.value(d.lifetimeMinutes * 60 + 30, 's')
+          && getAfter(/databases/$(database)/documents/cleanup/$(id)).data.expiresAt == d.expiresAt;
+      }
+      function approved(d) {
+        let p = getAfter(/databases/$(database)/documents/pairings/$(id)).data;
+        return resource.data.ownerId == request.auth.uid && resource.data.guestId == null
+          && d.guestId == p.uid && p.wrapped != null && d.activeUsers == 2;
+      }
+      function validChange(d) {
+        let changes = d.diff(resource.data).affectedKeys();
+        return member(resource.data) && active(resource.data) && (
+          (changes.hasOnly(['guestId','activeUsers']) && (
+            (d.guestId == null && d.activeUsers == 1
+              && !existsAfter(/databases/$(database)/documents/pairings/$(id))) || approved(d)))
+          || (resource.data.ownerId == request.auth.uid && changes.hasOnly(['clearing']) && d.clearing is bool)
         );
+      }
+      function endSession(d) {
+        return resource.data.status == 'active' && d.activeUsers == 0 && d.guestId == null
+          && d.diff(resource.data).affectedKeys().hasOnly(['guestId','status','activeUsers'])
+          && ((d.status == 'deleted' && signedIn() && resource.data.ownerId == request.auth.uid)
+            || (d.status in ['expired','deleted'] && isAdmin()));
+      }
+      allow create: if validSession(request.resource.data);
+      allow get: if member(resource.data) || isAdmin();
+      allow list: if isAdmin();
+      allow update: if validChange(request.resource.data) || endSession(request.resource.data);
 
-      allow delete: if signedIn();
+      match /entries/{item} {
+        function hasEvent(d) {
+          let e = getAfter(/databases/$(database)/documents/usageEvents/$(item)).data;
+          return e.sessionId == id && e.createdAt == request.time && e.kind == d.kind && e.fileSize == d.fileSize;
+        }
+        allow read: if member(session(id)) && active(session(id));
+        allow create: if writable(session(id)) && item.matches('[A-Za-z0-9]{20}') && tracked(id,item,'entries')
+          && request.resource.data.keys().hasOnly(['senderId','kind','fileSize','payload','createdAt'])
+          && request.resource.data.senderId == request.auth.uid && request.resource.data.createdAt == request.time
+          && request.resource.data.payload is bytes && request.resource.data.payload.size() >= 28
+          && ((request.resource.data.kind == 'cancel' && request.resource.data.fileSize == 0) || hasEvent(request.resource.data));
+        allow delete: if !active(session(id)) || host(id);
+      }
+      match /parts/{part} {
+        allow read: if member(session(id)) && active(session(id));
+        allow create: if writable(session(id)) && part.matches('[A-Za-z0-9]{20}-[0-9]{1,3}') && tracked(id,part,'parts')
+          && request.resource.data.keys().hasOnly(['senderId','payload'])
+          && request.resource.data.senderId == request.auth.uid && request.resource.data.payload is bytes
+          && request.resource.data.payload.size() <= 524316;
+        allow delete: if !active(session(id)) || host(id) || (member(session(id)) && resource.data.senderId == request.auth.uid);
+      }
     }
 
-    // Messages, file metadata/chunks, and WebRTC signaling all live below a room.
-    match /rooms/{roomId}/{document=**} {
-      allow read, write: if signedIn() && roomIsActive(roomId);
-      allow read, delete: if isAdmin();
-    }
-
-    match /{path=**}/messages/{messageId} {
-      allow read: if isAdmin();
-    }
-
-    match /{path=**}/files/{fileId} {
+    match /usageEvents/{item} {
+      function validEvent(d) {
+        let entry = getAfter(/databases/$(database)/documents/sessions/$(d.sessionId)/entries/$(item)).data;
+        return d.keys().hasOnly(['sessionId','kind','fileSize','createdAt'])
+          && d.createdAt == request.time && entry.createdAt == request.time
+          && entry.senderId == request.auth.uid && d.fileSize == entry.fileSize && d.kind == entry.kind
+          && d.fileSize is int && d.fileSize >= 0 && d.fileSize <= 52428800
+          && (d.kind == 'file' || (d.kind == 'text' && d.fileSize == 0));
+      }
+      allow create: if signedIn() && validEvent(request.resource.data);
       allow read: if isAdmin();
     }
 
     // Bind each submission to a separate per-user cooldown in the same commit.
     match /contactLimits/{userId} {
+      allow list: if isAdmin();
+      allow delete: if isAdmin() && resource.data.sentAt + duration.value(1,'d') <= request.time;
       allow get: if signedIn() && request.auth.uid == userId;
       allow create, update: if signedIn() && request.auth.uid == userId
         && request.resource.data.keys().hasOnly(['requestId', 'sentAt'])
@@ -98,11 +177,12 @@ service cloud.firestore {
     }
 
     match /contactRequests/{requestId} {
+      allow delete: if isAdmin() && resource.data.retentionStart + duration.value(90,'d') <= request.time;
       function validSubmission(data) {
         let stamp = getAfter(/databases/$(database)/documents/contactLimits/$(request.auth.uid)).data;
         return stamp.requestId == requestId && stamp.sentAt == request.time
-          && data.keys().hasOnly(['email', 'topic', 'message', 'createdAt'])
-          && data.createdAt == request.time
+          && data.keys().hasOnly(['email', 'topic', 'message', 'createdAt', 'retentionStart'])
+          && data.createdAt == request.time && data.retentionStart == request.time
           && data.topic in ['Question', 'Bug report', 'Feature request', 'Other']
           && data.email is string && data.email.size() <= 254
           && data.email.matches("[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9-]+([.][a-zA-Z0-9-]+)+")

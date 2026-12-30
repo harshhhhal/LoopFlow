@@ -1,7 +1,8 @@
-import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.3.0/firebase-app.js';
-import { getAuth, GoogleAuthProvider, getRedirectResult, onAuthStateChanged, signInWithPopup, signInWithRedirect, signOut } from 'https://www.gstatic.com/firebasejs/11.3.0/firebase-auth.js';
-import { collection, collectionGroup, deleteDoc, doc, getDocs, getFirestore, query, Timestamp, updateDoc, where } from 'https://www.gstatic.com/firebasejs/11.3.0/firebase-firestore.js';
+import { initializeApp } from '../vendor/firebase.js';
+import { getAuth, GoogleAuthProvider, getRedirectResult, onAuthStateChanged, signInWithPopup, signInWithRedirect, signOut } from '../vendor/firebase.js';
+import { collection, doc, getDocs, getFirestore, query, Timestamp, updateDoc, where } from '../vendor/firebase.js';
 import { firebaseConfig, firebaseReady } from './firebase.js';
+import { purgeRoom, maintainRecords } from './purge.js';
 import { renderCharts, selectedPeriod } from './admin-charts.js';
 import { openInbox, resetInbox } from './admin-inbox.js';
 import { asDate, fileBytes, formatBytes, summarizeRooms, roomState, filterRooms } from './admin-report.js';
@@ -149,25 +150,22 @@ function updateRange({ start, end }) {
 function range(field, start, end) { return [where(field, '>=', Timestamp.fromDate(start)), where(field, '<=', Timestamp.fromDate(end))]; }
 
 async function loadMetrics({ start, end }) {
-  const roomsQuery = query(collection(firestoreDb, 'rooms'), ...range('createdAt', start, end));
+  const roomsQuery = query(collection(firestoreDb, 'sessions'), ...range('createdAt', start, end));
   const usersQuery = query(collection(firestoreDb, 'analyticsUsers'), ...range('firstSeenAt', start, end));
-  const messagesQuery = query(collectionGroup(firestoreDb, 'messages'), where('type', '==', 'text'), ...range('createdAt', start, end));
-  const filesQuery = query(collectionGroup(firestoreDb, 'files'), ...range('uploadedAt', start, end));
-  const [usersSnapshot, roomsSnapshot, messagesSnapshot, filesSnapshot] = await Promise.all([getDocs(usersQuery), getDocs(roomsQuery), getDocs(messagesQuery), getDocs(filesQuery)]);
+  const eventQuery = query(collection(firestoreDb, 'usageEvents'), ...range('createdAt', start, end));
+  const [usersSnapshot, roomsSnapshot, events] = await Promise.all([getDocs(usersQuery), getDocs(roomsQuery), getDocs(eventQuery)]);
   const userIds = new Set(usersSnapshot.docs.map(user => user.id));
   roomsSnapshot.docs.forEach(room => { if (room.data().ownerId) userIds.add(room.data().ownerId); });
   const roomData = roomsSnapshot.docs.map(room => ({ ...room.data(), id: room.id }));
-  // Use the parent path, including for older records without a roomId field.
-  const roomId = item => item.ref.parent.parent?.id;
   const records = {
     users: usersSnapshot.docs.map(user => ({ id: user.id, firstSeenAt: user.get('firstSeenAt') })),
-    rooms: roomData,
-    messages: messagesSnapshot.docs.map(message => ({ roomId: roomId(message), createdAt: message.get('createdAt') })),
-    files: filesSnapshot.docs.map(file => ({
-      roomId: roomId(file), uploadedAt: file.get('uploadedAt'),
-      fileSize: fileBytes(file.get('fileSize') ?? file.get('size'))
-    }))
+    rooms: roomData, messages: [], files: []
   };
+  for (const item of events.docs) {
+    const { kind, sessionId: roomId, createdAt, fileSize } = item.data();
+    if (kind === 'text') records.messages.push({ roomId, createdAt });
+    if (kind === 'file') records.files.push({ roomId, uploadedAt: createdAt, fileSize: fileBytes(fileSize) });
+  }
   const totals = {
     users: userIds.size, roomsCreated: roomData.length,
     filesTransferred: records.files.length, messagesExchanged: records.messages.length
@@ -256,6 +254,7 @@ function renderRoomDetails(room) {
   $('#room-messages').textContent = room.messages.toLocaleString();
   $('#room-files').textContent = room.files.toLocaleString();
   $('#room-volume').textContent = formatBytes(room.bytes);
+  $('[data-manage="delete"]').disabled = state === 'active' || room.id.startsWith('legacy-') || dialog.hasAttribute('aria-busy');
   $('[data-manage="expire"]').disabled = state !== 'active' || dialog.hasAttribute('aria-busy');
 }
 
@@ -352,52 +351,35 @@ document.addEventListener('visibilitychange', () => {
   if (!document.hidden && currentRooms.length) updateRoomStates();
 });
 
-async function deleteRoomData(room) {
-  const roomRef = doc(firestoreDb, 'rooms', room.id);
-  const messages = await getDocs(collection(roomRef, 'messages'));
-  for (const item of messages.docs) await deleteDoc(item.ref);
-  const files = await getDocs(collection(roomRef, 'files'));
-  for (const item of files.docs) {
-    const chunks = await getDocs(collection(item.ref, 'chunks'));
-    for (const chunk of chunks.docs) await deleteDoc(chunk.ref);
-    await deleteDoc(item.ref);
-  }
-  await deleteDoc(roomRef);
-}
-
 const manageButtons = dialog.querySelectorAll('[data-manage]');
 async function manageRoom(action) {
   const room = selectedRoom;
   if (!room) return;
   const expire = action === 'expire';
-  if (expire && roomState(room) !== 'active') return;
-  const warning = expire
-    ? `Expire room ${room.id}? Participants will no longer be able to use it.`
-    : `Permanently delete room ${room.id} and its messages, file records and chunks from Firestore? This cannot be undone.`;
+  if (expire !== (roomState(room) === 'active')) return;
+  const warning = expire ? 'End access for both participants? Usage totals will remain.'
+    : 'Permanently delete all encrypted messages and files in this closed room? Usage totals will remain.';
   if (!window.confirm(warning)) return;
   const feedback = $('#admin-feedback');
   const user = adminAuth.currentUser;
   dialog.setAttribute('aria-busy', 'true');
   for (const button of manageButtons) button.disabled = true;
   $('#room-close').disabled = true;
-  roomStatus.textContent = expire ? 'Expiring room…' : 'Deleting data…';
+  roomStatus.textContent = expire ? 'Expiring room...' : 'Deleting content...';
   try {
-    if (expire) {
-      await updateDoc(doc(firestoreDb, 'rooms', room.id), { status: 'expired', activeUsers: 0 });
-    } else {
-      await deleteRoomData(room);
-    }
+    if (expire) await updateDoc(doc(firestoreDb, 'sessions', room.id), { status: 'expired', activeUsers: 0, guestId: null });
+    else await purgeRoom(firestoreDb, room.id);
   } catch (error) {
     roomStatus.textContent = error.message || 'Room update failed. Refresh and try again.';
     return;
   } finally {
     dialog.removeAttribute('aria-busy');
     $('#room-close').disabled = false;
-    for (const button of manageButtons) button.disabled = button.dataset.manage === 'expire' && roomState(room) !== 'active';
+    if (adminAuth.currentUser === user && selectedRoom === room) renderRoomDetails(room);
   }
   if (adminAuth.currentUser !== user) return;
   dialog.close();
-  feedback.textContent = `Room ${room.id} ${expire ? 'expired' : 'deleted'}.`;
+  feedback.textContent = expire ? `Room ${room.id} expired.` : 'Encrypted content deleted.';
   feedback.hidden = false;
   await refreshMetrics();
 }
@@ -562,7 +544,10 @@ function handleSession(user) {
   signInPanel.hidden = !!user;
   signInButton.disabled = false;
   statusMessage.textContent = signInHint;
-  if (canViewAdmin) refreshMetrics();
+  if (canViewAdmin) {
+    refreshMetrics();
+    maintainRecords(firestoreDb).catch(() => showError('Some expired records could not be removed. Retry on next sign-in.'));
+  }
   else if (user) showAccessDenied();
 }
 

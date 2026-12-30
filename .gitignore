@@ -7,3 +7,6 @@ node_modules/
 # Local task notes and project handoff
 /TASKS.md
 /LOOPFLOW_WORKING.json
+
+/public/vendor/
+*-debug.log

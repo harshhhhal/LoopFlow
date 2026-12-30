@@ -1,19 +1,18 @@
 <!doctype html>
 <html lang="en">
 <head>
+  <meta name="referrer" content="no-referrer">
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="robots" content="noindex, nofollow">
   <meta name="theme-color" content="#f3eee3">
   <title>Admin | LoopFlow</title>
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Prata&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/vendor/fonts.css">
   <script>if (localStorage.getItem('loopflow_theme') === 'dark') document.documentElement.classList.add('dark');</script>
   <link rel="stylesheet" href="css/styles.css">
   <link rel="stylesheet" href="css/admin.css">
-  <script defer src="https://unpkg.com/lucide@latest"></script>
+  <script defer src="/vendor/ui.js"></script>
 </head>
 <body class="admin-page">
   <div class="admin-shell">
@@ -266,7 +265,7 @@
     <p id="admin-management-status" role="status"></p>
     <div class="manage-actions">
       <button type="button" data-manage="expire">Expire room</button>
-      <button type="button" class="danger" data-manage="delete">Delete retained data</button>
+      <button type="button" class="danger" data-manage="delete">Delete encrypted content</button>
     </div>
   </dialog>
   <dialog id="admin-access-denied" aria-labelledby="admin-access-title">
@@ -274,8 +273,8 @@
       <i data-lucide="shield-alert" aria-hidden="true"></i>
       <p class="access-denied-eyebrow">Access denied</p>
       <h2 id="admin-access-title">Wrong door, bro.</h2>
-      <p>This page is only available to Harshal. Back to LoopFlow.</p>
-      <a class="primary" href="/">Back home <i data-lucide="arrow-up-right" aria-hidden="true"></i></a>
+      <p>This page is only available to Harshal :(</p>
+      <a class="primary" href="/">Back home? <i data-lucide="arrow-up-right" aria-hidden="true"></i></a>
     </div>
   </dialog>
   <script type="module">

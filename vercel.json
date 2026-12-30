@@ -1,13 +1,69 @@
 {
   "cleanUrls": true,
   "outputDirectory": "public",
-  "functions": { "api/contact-reply.mjs": { "maxDuration": 60 } },
+  "functions": {
+    "api/contact-reply.mjs": {
+      "maxDuration": 60
+    },
+    "api/cleanup.mjs": {
+      "maxDuration": 60
+    }
+  },
   "redirects": [
-    { "source": "/about", "destination": "/help", "permanent": true },
-    { "source": "/about.html", "destination": "/help", "permanent": true }
+    {
+      "source": "/about",
+      "destination": "/help",
+      "permanent": true
+    },
+    {
+      "source": "/about.html",
+      "destination": "/help",
+      "permanent": true
+    }
   ],
   "rewrites": [
-    { "source": "/chat", "destination": "/chat.html" },
-    { "source": "/admin", "destination": "/admin.html" }
+    {
+      "source": "/chat",
+      "destination": "/chat.html"
+    },
+    {
+      "source": "/admin",
+      "destination": "/admin.html"
+    }
+  ],
+  "buildCommand": "npm run build",
+  "crons": [
+    {
+      "path": "/api/cleanup",
+      "schedule": "15 3 * * *"
+    }
+  ],
+  "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        {
+          "key": "Referrer-Policy",
+          "value": "no-referrer"
+        },
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        },
+        {
+          "key": "X-Frame-Options",
+          "value": "DENY"
+        }
+      ]
+    },
+    {
+      "source": "/chat(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "private, no-store"
+        }
+      ]
+    }
   ]
 }
