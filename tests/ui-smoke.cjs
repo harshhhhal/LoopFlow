@@ -75,15 +75,35 @@ async function testPhone(browser) {
   await page.waitForSelector('.page-loader.is-done', {state:'attached'});
   for (const [width,height] of sizes) {
     await page.setViewportSize({width,height});
+    assert(await page.isVisible('.home-phone-copy'));
+    assert(await page.isHidden('.home-transfer'));
+    assert(await page.isHidden('#home-steps'));
+    assert(await page.isVisible('.home-help-toggle'));
     const actions = await page.locator('.simple-home-actions button').evaluateAll(buttons =>
       buttons.map(button=>button.getBoundingClientRect().toJSON()));
     for (const action of actions) {
       assert(action.left>=0 && action.right<=width && action.height>=44 && action.bottom<=height,
         'Home action outside '+width+'x'+height+' '+JSON.stringify(action));
     }
-    if (width<height) assert(actions[1].top>actions[0].bottom);
-    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    assert(actions[1].top>actions[0].bottom);
+    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth &&
+      document.documentElement.scrollHeight<=innerHeight+1),'Phone landing page overflow at '+width+'x'+height);
   }
+  await page.tap('#theme-toggle');
+  assert.equal(await page.getAttribute('#theme-toggle','aria-pressed'),'true');
+  await page.tap('.home-help-toggle');
+  assert.equal(await page.getAttribute('.home-help-toggle','aria-expanded'),'true');
+  assert.equal(await page.locator('#home-steps li:visible').count(),3);
+  await page.setViewportSize({width:320,height:568});
+  await page.tap('.home-help-toggle');
+  assert(await page.isHidden('#home-steps'));
+  await page.tap('[data-action=create]');
+  await page.waitForSelector('#create-room-confirm');
+  await page.tap('#modal-close');
+  await page.tap('[data-action=join]');
+  await page.waitForSelector('#join-code');
+  await page.tap('#modal-close');
+  await page.tap('#theme-toggle');
   await page.setViewportSize({width:390,height:844});
   await page.goto(origin+'/chat?room=123456&creator=1');
   await page.waitForSelector('.room-empty');
@@ -213,6 +233,10 @@ async function run(browser) {
   const focus = () => page.evaluate(()=>document.activeElement.id);
   const room = '/chat?room=123456&creator=1';
   await go();
+  assert(await visible('.home-wide-copy'));
+  assert(await visible('.home-transfer'));
+  assert(await visible('#home-steps'));
+  assert(!await visible('.home-help-toggle'));
   await size(320,568);
   assert.equal(await page.locator('.simple-home-main').evaluate(n=>getComputedStyle(n).display),'grid');
   await click('[data-action=create]');

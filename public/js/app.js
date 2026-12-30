@@ -2283,6 +2283,12 @@ roomTabs.forEach((tab, index) => {
 compactRoom.addEventListener('change', () => selectRoomTab('chat'));
 
 // Event Listeners
+document.querySelector('.home-help-toggle')?.addEventListener('click', event => {
+  const toggle = event.currentTarget;
+  const opening = toggle.getAttribute('aria-expanded') !== 'true';
+  toggle.setAttribute('aria-expanded', String(opening));
+  if (opening) toggle.parentElement.scrollIntoView({ block: 'nearest' });
+});
 document.querySelectorAll('[data-action="create"]').forEach(button => button.addEventListener('click', openCreateRoom));
 document.querySelectorAll('[data-action="join"]').forEach(button => button.addEventListener('click', openJoinRoom));
 document.querySelector('#modal-close')?.addEventListener('click', closeModal);

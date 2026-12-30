@@ -63,14 +63,29 @@
     </header>
     <main id="home" class="simple-home-main">
       <section class="simple-home-intro">
-        <h1>Move it.<br><em>Then forget it.</em></h1>
-        <p>Share text, links, and files between devices. No account needed.</p>
-        <div class="simple-home-actions"><button class="simple-create-room" data-action="create"><span
-              class="create-mark"><i data-lucide="plus"></i></span><span>Create a room</span><i
-              data-lucide="arrow-up-right"></i></button><button class="simple-join-button" data-action="join"><span class="join-mark" aria-hidden="true"><i data-lucide="scan-line"></i></span><span>Join a room</span><i
-              data-lucide="arrow-right"></i></button></div>
+        <h1>
+          <span class="home-wide-copy">Move it.<br><em>Then forget it.</em></span>
+          <span class="home-phone-copy">Share across<br><em>devices<span class="home-period">.</span></em></span>
+        </h1>
+        <p class="home-wide-copy">Share text, links, and files between devices. No account needed.</p>
+        <p class="home-phone-copy">Send text, links and files. No account needed.</p>
+        <div class="simple-home-actions">
+          <button class="simple-create-room" data-action="create" type="button">
+            <span class="create-mark" aria-hidden="true"><i data-lucide="plus"></i></span>
+            <span>Create a room</span>
+            <i data-lucide="arrow-up-right"></i>
+          </button>
+          <button class="simple-join-button" data-action="join" type="button">
+            <span class="join-mark" aria-hidden="true"><i data-lucide="scan-line"></i></span>
+            <span>Join a room</span>
+            <i data-lucide="arrow-right"></i>
+          </button>
+        </div>
       </section>
       <aside class="simple-home-help">
+        <button type="button" class="home-help-toggle" aria-expanded="false" aria-controls="home-steps">
+          How it works <i data-lucide="chevron-down"></i>
+        </button>
         <div><i data-lucide="scan-line"></i>
           <h2>How it works</h2>
         </div>
@@ -96,7 +111,7 @@
           <circle cx="215.5" cy="31" r="9" fill="var(--ink)" stroke="none"/>
           <path d="m211 31 3 3 6-6" stroke="var(--bg)"/>
         </svg>
-        <ol>
+        <ol id="home-steps">
           <li><span>1</span>
             <p>Create a room on one device.</p>
           </li>
