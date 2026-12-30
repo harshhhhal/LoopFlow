@@ -69,6 +69,8 @@ async function fixturePage(browser, options = {}) {
 }
 
 async function checkLandingContent(page) {
+  assert.equal(await page.innerText('.simple-home-header-actions a'), 'Help');
+  assert.equal(await page.locator('a[href*="#contact"]').count(), 0);
   const headline = await page.innerText('.simple-home-intro h1');
   assert.equal(headline.replace(/\s+/g, ' '), 'Move it. Then forget it.');
   assert.equal(await page.innerText('.simple-home-intro > p'),
@@ -414,29 +416,82 @@ async function run(browser) {
   await click('#create-room-confirm');
   await wait();
   assert.match(await page.innerText('#toast'),/Check your internet connection/);
-  await go('/about');
+  await key('Escape');
+  await click('.simple-home-header-actions a');
+  await page.waitForSelector('#tab-overview');
+  assert.equal(await page.title(), 'Help | LoopFlow');
   assert.equal(await page.getAttribute('#theme-toggle','aria-pressed'),'true');
+  assert(await visible('#overview'));
+  await click('.help-actions a[href="#how"]');
+  assert(await visible('#how'));
+  await key('ArrowLeft');
+  assert(await visible('#features'));
+  await click('#tab-faq');
   await click('summary');
   assert(await visible('details[open]'));
+  await click('.faq-contact');
+  assert(await visible('#contact-form'));
+  await page.goBack();
+  await page.waitForSelector('#faq');
+  await page.goForward();
+  await page.waitForSelector('#contact');
+  await page.reload();
+  assert(await visible('#contact'));
+  assert.equal(await page.locator('[role=tabpanel]:visible').count(),1);
+  for (const [width,height] of [[320,568],[390,844],[768,1024],[1440,900]]) {
+    await size(width,height);
+    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth &&
+      [...document.querySelectorAll('.help-tabs a, #contact-form, #contact-form textarea')].every(n=>{
+        const box=n.getBoundingClientRect();
+        return box.left>=0 && box.right<=innerWidth && box.height>=44;
+      })), 'Contact must fit at '+width);
+  }
+  await page.fill('#contact-form input','reader@example.org');
+  await page.selectOption('#contact-form select','Bug report');
+  await page.fill('#contact-form textarea','   ');
+  await click('#contact-form button');
+  assert(await page.locator('#contact-form textarea:invalid').count());
+  await page.fill('#contact-form textarea','  <b>Unexpected behavior</b>  ');
+  await click('#tab-features');
+  await click('#tab-contact');
+  await click('#contact-form button');
+  await page.waitForFunction(()=>document.querySelector('#contact-status').innerText.includes('Couldn’t send'));
+  assert.match(await page.inputValue('#contact-form textarea'),/Unexpected/);
   await go('/admin');
   assert.match(await page.innerText('#admin-status'),/Could not load/);
   await page.route('https://www.gstatic.com/firebasejs/**', route => route.fulfill({
     contentType: 'application/javascript',
     body: `
-      const user={email:'example@example.test'}, room={status:'active',activeUsers:1,
+      const user={email:'example@example.test',getIdToken:async()=>'admin-token'}, room={status:'active',activeUsers:1,
         createdAt:new Date(),expiresAt:new Date(Date.now()+600000),ownerId:'owner'};
       const noop=()=>{};
-      export const initializeApp=()=>({}),getFirestore=()=>({}),getStorage=noop,getAuth=()=>({currentUser:user}),
-        GoogleAuthProvider=noop,signInAnonymously=noop,signInWithPopup=noop,signInWithRedirect=noop,signOut=noop,
-        getRedirectResult=async()=>null,onAuthStateChanged=(auth,cb)=>cb(user),
-        collection=(db,name)=>name,collectionGroup=collection,doc=noop,query=name=>name,
-        Timestamp={fromDate:noop},where=noop,runTransaction=noop,serverTimestamp=noop,deleteDoc=noop,
-        getDoc=noop,addDoc=noop,setDoc=noop,onSnapshot=noop,orderBy=noop,
+      export const initializeApp=()=>({}),getFirestore=()=>({}),getStorage=noop,getAuth=()=>({currentUser:user,authStateReady:async()=>{}}),
+        GoogleAuthProvider=noop,signInAnonymously=noop,signInWithPopup=noop,signInWithRedirect=noop,signOut=()=>window.sessionChange(null),
+        getRedirectResult=async()=>null,onAuthStateChanged=(auth,cb)=>{window.sessionChange=cb;cb(user)},
+        collection=(db,name)=>name,collectionGroup=collection,doc=(name)=>({name,id:'12345678901234567890'}),query=name=>name,
+        Timestamp={fromDate:noop},where=noop,serverTimestamp=Date.now,
+        runTransaction=async(db,run)=>run({get:async()=>({exists:()=>false}),set:(ref,value)=>{
+          if(ref.name==='contactRequests')sessionStorage.setItem('contact',JSON.stringify(value));
+        }}),deleteDoc=noop,
+        getDoc=noop,addDoc=noop,setDoc=noop,limit=noop,orderBy=noop,
+        onSnapshot=(name,options,cb)=>{
+          const contact=JSON.parse(sessionStorage.getItem('contact'));
+          window.updateInbox=fields=>cb({metadata:{fromCache:false},docs:[{id:'12345678901234567890',data:()=>({...contact,...fields})}]});
+          window.updateInbox({});
+          return noop;
+        },
         ref=noop,uploadBytesResumable=noop,getDownloadURL=noop,
         getDocs=async name=>({docs:name==='rooms'?[{id:'654321',data:()=>room}]:[]}),
         updateDoc=async (ref,value)=>Object.assign(room,value);
     `
   }));
+  await go('/help#contact');
+  await page.fill('#contact-form input','reader@example.org');
+  await page.selectOption('#contact-form select','Bug report');
+  await page.fill('#contact-form textarea','  <b>Unexpected behavior</b>  ');
+  await click('#contact-form button');
+  await page.waitForSelector('#contact-success');
+  assert.match(await page.innerText('#contact-success'),/reader@example.org/);
   await go('/admin');
   await click('#tab-rooms');
   await click('[data-action=select]');
@@ -447,10 +502,43 @@ async function run(browser) {
   assert.equal(await page.locator('tbody tr').count(),1);
   await page.selectOption('#room-filter','deleted');
   assert.equal(await page.locator('tbody tr').count(),0);
+  await click('#tab-inbox');
+  assert(await page.isHidden('#report-controls'));
+  await click('.inbox-item summary');
+  assert.equal(await page.innerText('.inbox-message'),'<b>Unexpected behavior</b>');
+  await size(320,568);
+  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await page.fill('#inbox textarea','Please retry.');
+  await page.evaluate(()=>window.updateInbox({}));
+  assert.equal(await page.inputValue('#inbox textarea'),'Please retry.');
+  const requests=[];
+  await page.route('**/api/contact-reply',route=>{
+    requests.push([route.request().headers().authorization,route.request().postDataJSON()]);
+    return route.fulfill(requests.length===1?{status:502,json:{error:'Please retry'}}:{json:{sent:true}});
+  });
+  await click('#inbox form button');
+  await page.waitForFunction(()=>document.querySelector('.inbox-feedback').innerText==='Please retry');
+  await page.evaluate(()=>window.updateInbox({reply:'Please retry.',attemptedAt:1700000000000}));
+  assert(await page.locator('#inbox textarea').evaluate(n=>n.readOnly));
+  assert(await visible('.inbox-confirm'));
+  page.once('dialog', dialog=>dialog.dismiss());
+  await click('#inbox form button');
+  assert.equal(requests.length,1);
+  page.once('dialog', dialog=>dialog.accept());
+  await click('#inbox form button');
+  await page.waitForFunction(()=>document.querySelector('.inbox-feedback').innerText==='Email sent.');
+  assert.deepEqual(requests[0],['Bearer admin-token',{id:'12345678901234567890',reply:'Please retry.'}]);
+  assert.deepEqual(requests[1],['Bearer admin-token',{...requests[0][1],action:'retry',previousAttempt:1700000000000}]);
+  await page.evaluate(()=>window.updateInbox({reply:'Please retry.',emailId:'receipt',repliedAt:Date.now()}));
+  assert.equal(await page.innerText('.inbox-state'),'Replied');
+  assert(await page.isHidden('#inbox form'));
+  await click('#admin-account summary');
+  await click('#google-signout');
+  assert.equal(await page.locator('.inbox-item').count(),0);
   // Load all real local cloud modules against the simulated SDK to check their imports.
   assert(await page.evaluate(async () => (await import('/js/cloud.js?check')).firebaseReady));
   assert.deepEqual(errors,[]);
-  console.log('Missing links, offline recovery, themes, About and admin fallback and expiry filters passed');
+  console.log('Offline recovery, themes, Help tabs, contact form, admin filters, inbox replies, retry and sign-out passed');
 }
 
 async function testLan(browser) {
@@ -467,6 +555,11 @@ async function testLan(browser) {
       page.setDefaultTimeout(5000);
       page.on('pageerror',e=>errors.push(e.message));
       await page.route('**/*',route=>new URL(route.request().url()).origin===url?route.continue():route.abort());
+    }
+    for (const oldPath of ['/about', '/about.html']) {
+      await guest.goto(url + oldPath + '#faq');
+      await guest.waitForSelector('#faq');
+      assert.equal(guest.url(), url + '/help#faq');
     }
     const response=await host.request.post(url+'/api/rooms',{data:{lifetimeMinutes:10}});
     const {roomId}=await response.json();

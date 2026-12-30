@@ -1,6 +1,11 @@
 {
   "cleanUrls": true,
   "outputDirectory": "public",
+  "functions": { "api/contact-reply.mjs": { "maxDuration": 60 } },
+  "redirects": [
+    { "source": "/about", "destination": "/help", "permanent": true },
+    { "source": "/about.html", "destination": "/help", "permanent": true }
+  ],
   "rewrites": [
     { "source": "/chat", "destination": "/chat.html" },
     { "source": "/admin", "destination": "/admin.html" }

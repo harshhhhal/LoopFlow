@@ -423,6 +423,56 @@
 .manage-actions .danger { border-color: color-mix(in srgb, var(--danger) 42%, var(--surface)); }
 .manage-actions button:hover:not(:disabled) { border-color: currentColor; }
 
+/* Contact inbox */
+#inbox-status, .inbox-item time, .inbox-feedback { font-size: 13px; color: var(--secondary); }
+#inbox-requests { display: grid; gap: 12px; }
+.inbox-item { padding: 0; overflow-wrap: anywhere; }
+.inbox-item summary {
+  display: grid;
+  grid-template-columns: 1fr 2fr 1.4fr 110px auto;
+  padding: 18px var(--gutter);
+  gap: 12px;
+}
+.inbox-item time { font-weight: 400; }
+.inbox-state {
+  justify-self: end;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  padding: 3px 10px;
+  font-size: 12px;
+  border-radius: 30px;
+}
+.inbox-item:has(.inbox-sent:not([hidden])) .inbox-state { color: var(--secondary); background: none; }
+.inbox-content { border-top: 1px solid var(--line); padding: var(--gutter); }
+.inbox-content p { white-space: pre-wrap; line-height: 1.65; }
+.inbox-content form, .inbox-sent { margin-top: 20px; }
+.inbox-content label, .inbox-sent strong { font-size: 13px; font-weight: 600; }
+.inbox-content textarea {
+  display: block;
+  margin: 8px 0 12px;
+  width: 100%;
+  padding: 12px;
+  resize: vertical;
+  font: 400 16px/1.5 var(--font-main);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+.inbox-content textarea:focus-visible { outline: 2px solid var(--signal); }
+.inbox-confirm { min-height: 44px; text-decoration: underline; }
+.inbox-sent { padding: 16px; border-radius: 12px; background: var(--surface-2); }
+.inbox-sent p, .inbox-feedback:not(:empty) { margin-top: 8px; }
+#inbox-more { display: block; margin: 16px auto 0; padding: 12px; text-decoration: underline; }
+@media (max-width: 760px) {
+  .inbox-item summary { grid-template-columns: minmax(0, 1fr) auto auto; gap: 6px 10px; }
+  .inbox-email, .inbox-item time { grid-column: 1 / -1; }
+  .inbox-state { grid-column: 2; grid-row: 1; }
+  .inbox-item summary svg { grid-column: 3; grid-row: 1; }
+}
+@media (max-width: 380px) {
+  .admin-page .admin-tabs svg { display: none; }
+}
+
 @media (max-width: 960px) {
   .report-heading { align-items: stretch; flex-direction: column; margin-bottom: 18px; }
   .report-name { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; }

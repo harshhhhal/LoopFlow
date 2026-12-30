@@ -3,6 +3,7 @@ import { getAuth, GoogleAuthProvider, getRedirectResult, onAuthStateChanged, sig
 import { collection, collectionGroup, deleteDoc, doc, getDocs, getFirestore, query, Timestamp, updateDoc, where } from 'https://www.gstatic.com/firebasejs/11.3.0/firebase-firestore.js';
 import { firebaseConfig, firebaseReady } from './firebase.js';
 import { renderCharts, selectedPeriod } from './admin-charts.js';
+import { openInbox, resetInbox } from './admin-inbox.js';
 import { asDate, fileBytes, formatBytes, summarizeRooms, roomState, filterRooms } from './admin-report.js';
 
 const $ = selector => document.querySelector(selector);
@@ -49,7 +50,10 @@ function setAdminTab(tab) {
     button.tabIndex = selected ? 0 : -1;
     document.getElementById(button.getAttribute('aria-controls')).hidden = !selected;
   }
-  $('#report-title').innerHTML = tab.dataset.adminTab === 'rooms' ? 'Room <em>logs</em>' : 'Usage <em>overview</em>';
+  const inbox = tab.dataset.adminTab === 'inbox';
+  $('#report-controls').hidden = inbox;
+  if (inbox) openInbox(firestoreDb, adminAuth.currentUser);
+  else $('#report-title').innerHTML = tab.dataset.adminTab === 'rooms' ? 'Room <em>logs</em>' : 'Usage <em>overview</em>';
 }
 
 tabs.forEach((tab, index) => {
@@ -522,6 +526,7 @@ $('#google-signout').addEventListener('click', async () => {
 
 function handleSession(user) {
   ++requestNumber;
+  resetInbox();
   account.open = calendar.open = false;
   resetReport();
   resetRoomFilters();

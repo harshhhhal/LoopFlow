@@ -11,8 +11,13 @@
   },
   "hosting": {
     "public": "public",
+    "redirects": [
+      { "source": "/about", "destination": "/help", "type": 301 },
+      { "source": "/about.html", "destination": "/help", "type": 301 }
+    ],
     "rewrites": [
       { "source": "/chat", "destination": "/chat.html" },
+      { "source": "/help", "destination": "/help.html" },
       { "source": "/admin", "destination": "/admin.html" }
     ],
     "ignore": [

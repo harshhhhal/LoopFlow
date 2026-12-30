@@ -107,7 +107,7 @@ Visit **[loopfloww.vercel.app](https://loopfloww.vercel.app/)** and start sharin
 
 4. **Update security rules:**
    
-   ⚠️ **CRITICAL:** Replace the temporary rules in `firestore.rules` before deploying! The default rules expire on **October 12, 2026** and allow unrestricted access.
+   Review the admin email allowlist in `firestore.rules` and deploy the checked-in rules before enabling the contact form.
 
 5. **Fix CORS for Storage (if needed):**
    ```bash
@@ -163,6 +163,23 @@ Upload all files to your hosting provider. Ensure:
 
 > Both devices must use the same deployed app and Firebase project to share a room.
 
+### Contact inbox and automatic email replies
+
+Visitors can use `/help#contact` without creating an account. In **Admin → Inbox**, expand a message, type your response and select **Send reply**. The Vercel function at `api/contact-reply.mjs` sends one plain-text reply to the address stored with that submission. It uses the signed-in admin’s [Firebase ID token](https://firebase.google.com/docs/firestore/use-rest-api) to access Firestore.
+
+1. Enable Anonymous and Google authentication for the Firebase project used by `public/js/firebase.js`. Check the authorized domains and the admin allowlist. For the current project, run `firebase deploy --project loopflow-37120 --only firestore:rules`.
+2. Choose a Gmail account for support. Recipients will see its address and any follow-up emails will arrive in that Gmail inbox. Enable [2-Step Verification](https://myaccount.google.com/signinoptions/two-step-verification). Open [App passwords](https://myaccount.google.com/apppasswords), enter `LoopFlow` and select **Create**. Some Google accounts [restrict app passwords](https://support.google.com/accounts/answer/185833).
+3. Open **Vercel → LoopFlow → Settings → Environment Variables**. For Production, set `GMAIL_USER` to the full `@gmail.com` address and save the generated 16-character `GMAIL_APP_PASSWORD` as a secret. Never use your normal Google password or put credentials in Git, chat or `public/`. If using a different Firebase project, set `LOOPFLOW_FIREBASE_PROJECT` to its project ID.
+4. Deploy from the repository root to Vercel so the function, package files and `public/` are included. [Redeploy after changing the environment variables](https://vercel.com/docs/environment-variables/managing-environment-variables). Submit a test message with an address you control, reply in the admin inbox and check the recipient mailbox.
+
+This setup works with the Firebase Spark plan. Vercel runs Nodemailer over Gmail SMTP. No custom domain, Firebase extension or Firebase Functions deployment is required.
+
+**Replied** means Gmail accepted the message or an admin verified it in Sent. For **Failed**, fix the cause and retry the saved reply. For **Unconfirmed**, check Gmail’s Sent folder. If the message is there, choose **Mark as sent**. Otherwise wait at least one minute before retrying to avoid duplicate emails.
+
+The inbox stores email, topic, message, reply and delivery metadata separately from rooms. Room expiry leaves this data intact. Remove old submissions in Firestore according to your retention policy. The form limits submissions to one per Firebase user per minute.
+
+To test access rules and replies locally with simulated Gmail, run `npm ci` from the repository root, then `firebase emulators:exec --project demo-loopflow --only firestore "node --test tests/contact-emulator.test.mjs"`.
+
 ---
 
 ## 🔐 Security Considerations
@@ -179,35 +196,12 @@ Upload all files to your hosting provider. Ensure:
    - ✅ HTTPS encrypts data in transit (on hosted versions)
 
 3. **Firebase Rules**
-   - 🚨 Default rules expire **October 12, 2026**
-   - 🚨 Default rules allow unrestricted access
-   - ✅ Implement proper authentication-scoped rules before deploying
+   - Deploy [firestore.rules](firestore.rules) with the app. Keep reads of `contactRequests` restricted to verified Google admins.
    - ✅ Configure automatic cleanup for expired rooms
 
 4. **Data Lifetime**
    - Firebase: Requires manual cleanup configuration
    - Consider Cloud Functions for automatic deletion
-
-### 🛡️ Recommended Security Rules
-
-Replace `firestore.rules` with production-ready rules:
-
-```javascript
-rules_version = '2';
-service cloud.firestore {
-  match /databases/{database}/documents {
-    // Only authenticated users can access rooms
-    match /rooms/{roomId} {
-      allow read, write: if request.auth != null 
-                         && request.time < resource.data.expiresAt;
-    }
-    
-    match /rooms/{roomId}/messages/{messageId} {
-      allow read, write: if request.auth != null;
-    }
-  }
-}
-```
 
 ---
 
@@ -220,7 +214,7 @@ LoopFlow/
 ├── 🌐 Web Pages
 │   ├── index.html          # Landing page (create/join room)
 │   ├── chat.html           # Room interface (send/receive)
-│   ├── about.html          # About page
+│   ├── help.html           # Help, FAQ and contact form
 │   └── styles.css          # Global styles
 │
 ├── ⚙️ Application Logic

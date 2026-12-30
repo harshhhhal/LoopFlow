@@ -72,7 +72,12 @@ export const server = http.createServer(async (request, response) => {
         if (Number(data.size) > 50 * 1024 * 1024) return json(response, 413, { error: 'Each file can be up to 50 MiB.' });
         const file = { id: crypto.randomUUID(), fileName: String(data.name || 'file'), filePath: String(data.path || data.name || 'file'), fileType: String(data.type || ''), fileSize: Number(data.size || 0), fileURL: data.data, senderId: data.senderId || 'local', uploadedAt: Date.now() }; room.files.unshift(file); room.messages.push({ ...file, senderName: data.senderName || 'Device', type: 'file', createdAt: Date.now() }); broadcast(room, 'room', snapshot(room)); return json(response, 201, snapshot(room)); }
     }
-    const relative = url.pathname === '/' ? 'index.html' : url.pathname === '/chat' ? 'chat.html' : url.pathname === '/admin' ? 'admin.html' : url.pathname.slice(1);
+    if (url.pathname === '/about' || url.pathname === '/about.html') {
+      response.writeHead(301, { Location: '/help' + url.search });
+      return response.end();
+    }
+    const relative = url.pathname === '/' ? 'index.html'
+      : ['/chat', '/admin', '/help'].includes(url.pathname) ? url.pathname.slice(1) + '.html' : url.pathname.slice(1);
     const filePath = normalize(join(ROOT, relative)); if (!filePath.startsWith(ROOT)) return json(response, 403, { error: 'Not found.' });
     await stat(filePath); response.writeHead(200, { 'Content-Type': mime[extname(filePath)] || 'application/octet-stream', 'Cache-Control': 'no-store' }); createReadStream(filePath).pipe(response);
   } catch (error) { json(response, error.message.includes('large') ? 413 : 400, { error: error.message || 'Request failed.' }); }

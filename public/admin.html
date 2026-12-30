@@ -29,6 +29,9 @@
         <button id="tab-rooms" role="tab" aria-selected="false" aria-controls="rooms" tabindex="-1" data-admin-tab="rooms">
           <i data-lucide="door-open" aria-hidden="true"></i>Room logs
         </button>
+        <button id="tab-inbox" role="tab" aria-selected="false" aria-controls="inbox" tabindex="-1" data-admin-tab="inbox">
+          <i data-lucide="inbox" aria-hidden="true"></i>Inbox
+        </button>
       </div>
       <div class="simple-home-header-actions">
         <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Dark mode" title="Toggle dark mode">
@@ -71,6 +74,7 @@
       </section>
 
       <section id="admin-dashboard" hidden>
+        <div id="report-controls">
         <div class="report-heading">
           <div class="report-name">
             <h1 id="report-title">Usage <em>overview</em></h1>
@@ -101,6 +105,42 @@
         </div>
         <p class="admin-error" id="admin-error" role="alert" hidden></p>
         <p id="admin-feedback" role="status" hidden></p>
+        </div>
+
+        <section id="inbox" role="tabpanel" aria-labelledby="tab-inbox" data-admin-panel="inbox" hidden>
+          <div class="report-heading">
+            <h1>Contact <em>inbox</em></h1>
+            <p id="inbox-status" role="status"></p>
+          </div>
+          <div id="inbox-requests"></div>
+          <button id="inbox-more" type="button" hidden>Load older messages</button>
+          <template id="inbox-item">
+            <details class="panel inbox-item">
+              <summary>
+                <span class="inbox-topic"></span>
+                <span class="inbox-email"></span>
+                <time></time>
+                <span class="inbox-state"></span>
+                <i data-lucide="chevron-down" aria-hidden="true"></i>
+              </summary>
+              <div class="inbox-content">
+                <p class="inbox-message"></p>
+                <form>
+                  <label>Reply by email
+                    <textarea rows="4" maxlength="4000" required placeholder="Write your reply…"></textarea>
+                  </label>
+                  <button type="submit" class="primary">Send reply</button>
+                  <button type="submit" class="inbox-confirm" hidden>Mark as sent</button>
+                </form>
+                <div class="inbox-sent" hidden>
+                  <strong></strong>
+                  <p></p>
+                </div>
+                <p class="inbox-feedback" role="status"></p>
+              </div>
+            </details>
+          </template>
+        </section>
 
         <section id="overview" role="tabpanel" aria-labelledby="tab-overview" data-admin-panel="overview">
           <div id="admin-metrics" role="group" aria-label="Choose a metric to chart">

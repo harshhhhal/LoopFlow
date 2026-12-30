@@ -87,6 +87,47 @@ service cloud.firestore {
       allow read: if isAdmin();
     }
 
+    // Bind each submission to a separate per-user cooldown in the same commit.
+    match /contactLimits/{userId} {
+      allow get: if signedIn() && request.auth.uid == userId;
+      allow create, update: if signedIn() && request.auth.uid == userId
+        && request.resource.data.keys().hasOnly(['requestId', 'sentAt'])
+        && request.resource.data.requestId.matches('[A-Za-z0-9]{20}')
+        && request.resource.data.sentAt == request.time
+        && (resource == null || resource.data.sentAt + duration.value(60, 's') <= request.time);
+    }
+
+    match /contactRequests/{requestId} {
+      function validSubmission(data) {
+        let stamp = getAfter(/databases/$(database)/documents/contactLimits/$(request.auth.uid)).data;
+        return stamp.requestId == requestId && stamp.sentAt == request.time
+          && data.keys().hasOnly(['email', 'topic', 'message', 'createdAt'])
+          && data.createdAt == request.time
+          && data.topic in ['Question', 'Bug report', 'Feature request', 'Other']
+          && data.email is string && data.email.size() <= 254
+          && data.email.matches("[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9-]+([.][a-zA-Z0-9-]+)+")
+          && data.message is string && data.message.size() <= 4000
+          && data.message.matches('(?s).*\\S.*');
+      }
+
+      allow create: if signedIn() && validSubmission(request.resource.data);
+      allow read: if isAdmin();
+      // A timestamp reserves the attempt. Null records a definite SMTP rejection.
+      allow update: if isAdmin() && (
+        (!('emailId' in resource.data)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reply', 'attemptedAt'])
+          && (!('reply' in resource.data) || request.resource.data.reply == resource.data.reply)
+          && request.resource.data.reply is string
+          && request.resource.data.reply.size() > 0 && request.resource.data.reply.size() <= 4000
+          && (request.resource.data.attemptedAt == request.time
+            || (resource.data.attemptedAt is timestamp && request.resource.data.attemptedAt == null)))
+        || ('reply' in resource.data && !('emailId' in resource.data)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['emailId', 'repliedAt'])
+          && request.resource.data.emailId is string && request.resource.data.emailId.size() <= 128
+          && request.resource.data.repliedAt == request.time)
+      );
+    }
+
     match /analyticsUsers/{userId} {
       allow get: if isAdmin() || (signedIn() && request.auth.uid == userId);
       allow list: if isAdmin();
