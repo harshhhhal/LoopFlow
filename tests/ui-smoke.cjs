@@ -192,6 +192,8 @@ async function testBrowserToolbar(browser) {
   });
   await page.goto(origin+'/chat?room=K7M4XR');
   await page.waitForSelector('.room-empty');
+  assert.equal(await page.textContent('#chat-room-code-text'),'K7M4XR');
+  assert.equal(await page.textContent('#chat-sidebar-code'),'K7M4XR');
   const names = ['Screenshot_20261229_230729_Brave.png','Screenshot_20261229_230812_Chrome.png','CN_Top_25_Questions.pdf'];
   const rows = names.map(fileName=>({...file,fileName}));
   for (const [width,height,bar] of [[412,781,56],[411,781,48],[320,568,48],[412,781,0]]) {
@@ -219,6 +221,7 @@ async function testBrowserToolbar(browser) {
     assert.equal(await page.evaluate(()=>window.copied),'K7M4XR');
     await page.tap('.open-room-qr');
     await page.waitForSelector('#modal-qr-container canvas');
+    assert.equal(await page.innerText('#modal-content .modal-title'),'Room K7M4XR');
     assert(await page.locator('.room-modal').evaluate(el=>el.getBoundingClientRect().bottom<=visualViewport.height));
     await page.tap('#modal-close');
     await page.evaluate(data=>window.files(data),[...rows,...files,{...file,fileName:'x'.repeat(220)+'.pdf'}]);
@@ -291,6 +294,7 @@ async function run(browser) {
   }, lanLink);
   await click('#scan-room-btn');
   await page.waitForSelector('#qr-room-join');
+  assert((await page.innerText('.qr-room-found')).includes('K7M4XR'));
   assert((await page.innerText('.qr-room-found')).includes(new URL(lanLink).origin));
   assert.equal(page.url(),origin+'/');
   await click('#qr-room-join');

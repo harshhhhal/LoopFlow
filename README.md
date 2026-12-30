@@ -9,7 +9,7 @@ LoopFlow opens a temporary chat between two browsers. Send a link from your phon
 ## From one screen to the other
 
 1. **Create a room.** On the first device, choose a duration of 10 minutes, 30 minutes, 1 hour, or 2 hours. The timer starts when you create the room.
-2. **Join on the second device.** Leave the host tab open. Scan the QR code, open the room link, or choose **Join a room** and enter the six-character code, such as **K7M 4XR**. Lowercase works. Spaces and hyphens are optional. Joining happens automatically.
+2. **Join on the second device.** Leave the host tab open. Scan the QR code, open the room link, or choose **Join a room** and enter the six-character code, such as **K7M4XR**. Enter all six characters together. Lowercase works. Joining happens automatically.
 3. **Share in either direction.** Send a message, paste a link, or attach files. Both screens show the conversation, the device count, and the time left.
 
 **Shared a code by mistake?** Close the room and create a new one to get a fresh code. Clearing the chat leaves the current invitation valid. A guest who already downloaded a file can keep it.

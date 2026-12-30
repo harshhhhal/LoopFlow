@@ -55,9 +55,9 @@ async function device(browser) {
     await host.goto(origin);
     await host.click('[data-action=create]');
     await host.click('#create-room-confirm');
-    const code = (await host.innerText('.room-code-digits')).replace(/\s/g,'');
-    const session = db.doc('sessions/'+(await db.doc('invites/'+code).get()).get('sessionId'));
+    const code = await host.innerText('.room-code-digits');
     assert.match(code,/^[A-HJ-NP-Z2-9]{6}$/);
+    const session = db.doc('sessions/'+(await db.doc('invites/'+code).get()).get('sessionId'));
     await guest.goto(origin+'/chat#room='+code.toLowerCase());
     for (const page of [host,guest]) {
       await page.waitForSelector('#room-message:visible');

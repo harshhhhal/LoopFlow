@@ -276,12 +276,11 @@ function shareLink(code, mode) {
 function openQRModal() {
   if (!currentRoomCode) return;
   const code = currentRoomCode;
-  const formattedCode = `${code.slice(0, 3)} ${code.slice(3)}`;
   const roomUrl = shareLink(code, currentConnectionMode);
 
   openModal(`
     <div class="qr-modal-view">
-      <h2 class="modal-title">Room ${escapeHtml(formattedCode)}</h2>
+      <h2 class="modal-title">Room ${escapeHtml(code)}</h2>
       <p class="modal-copy">Scan this code on your other device.</p>
       <div class="qr-large-card" id="modal-qr-container"></div>
       <button class="button button-outline" id="copy-qr-link-btn" type="button">
@@ -1107,8 +1106,7 @@ async function openCreateRoom(event) {
       }
       waitingRoomCode = code;
       const roomUrl = location.origin + '/chat#room=' + code;
-      const formattedCode = `${code.slice(0, 3)} ${code.slice(3)}`;
-      renderCreateRoomState('room-created', `<div class="room-create-screen-enter"><div class="room-share-header"><div class="eyebrow">ROOM CREATED</div><h2 class="modal-title" id="modal-title">Share your room.</h2><p class="modal-copy"><span id="waiting-expiry" role="timer"></span></p></div><div class="room-share-layout"><div class="room-share-qr-column"><div class="qr-large-card create-room-qr" id="create-room-qr"></div></div><div class="room-share-details"><p class="create-room-code">Room <span class="room-code-digits">${escapeHtml(formattedCode)}</span></p><div class="create-room-waiting" role="status" aria-live="polite"><span class="create-room-pulse" aria-hidden="true"></span><span id="create-room-waiting">Keep this code private</span></div><div class="modal-actions"><button class="button button-primary" id="enter-created-room" type="button">Enter room now</button></div></div></div></div>`);
+      renderCreateRoomState('room-created', `<div class="room-create-screen-enter"><div class="room-share-header"><div class="eyebrow">ROOM CREATED</div><h2 class="modal-title" id="modal-title">Share your room.</h2><p class="modal-copy"><span id="waiting-expiry" role="timer"></span></p></div><div class="room-share-layout"><div class="room-share-qr-column"><div class="qr-large-card create-room-qr" id="create-room-qr"></div></div><div class="room-share-details"><p class="create-room-code">Room <span class="room-code-digits">${escapeHtml(code)}</span></p><div class="create-room-waiting" role="status" aria-live="polite"><span class="create-room-pulse" aria-hidden="true"></span><span id="create-room-waiting">Keep this code private</span></div><div class="modal-actions"><button class="button button-primary" id="enter-created-room" type="button">Enter room now</button></div></div></div></div>`);
       focusDialog();
       const qr = document.querySelector('#create-room-qr');
       if (!window.QRCode) qr.textContent = 'Use the room code to join.';
@@ -1183,10 +1181,9 @@ async function openCreateRoom(event) {
 }
 
 function openQrRoomConfirmation({ code, localOrigin }) {
-  const formattedCode = code.slice(0, 3) + ' ' + code.slice(3);
-  openModal('<div class="qr-room-found"><span class="qr-room-found-mark"><i data-lucide="scan-line"></i></span><div class="eyebrow">QR SCANNED</div><h2 class="modal-title" id="modal-title">Room found</h2><p class="modal-copy">Room <strong>' + escapeHtml(formattedCode) + '</strong> is ready. Would you like to join?</p><div class="modal-actions"><button class="button button-ghost" id="qr-room-cancel" type="button">Cancel</button><button class="button button-primary" id="qr-room-join" type="button">Join room</button></div></div>');
+  openModal('<div class="qr-room-found"><span class="qr-room-found-mark"><i data-lucide="scan-line"></i></span><div class="eyebrow">QR SCANNED</div><h2 class="modal-title" id="modal-title">Room found</h2><p class="modal-copy">Room <strong>' + escapeHtml(code) + '</strong> is ready. Would you like to join?</p><div class="modal-actions"><button class="button button-ghost" id="qr-room-cancel" type="button">Cancel</button><button class="button button-primary" id="qr-room-join" type="button">Join room</button></div></div>');
   if (localOrigin) {
-    modalContent.querySelector('.modal-copy').textContent = 'Join room ' + formattedCode + ' on ' + localOrigin + '? This local connection is unencrypted.';
+    modalContent.querySelector('.modal-copy').textContent = 'Join room ' + code + ' on ' + localOrigin + '? This local connection is unencrypted.';
   }
   modalContent.querySelector('#qr-room-cancel')?.addEventListener('click', () => openJoinRoom(code));
   modalContent.querySelector('#qr-room-join')?.addEventListener('click', event => {
@@ -1201,7 +1198,7 @@ function openQrRoomConfirmation({ code, localOrigin }) {
 
 async function connectToRoom(code, button) {
   const idleContent = [...button.childNodes];
-  if (!validRoomCode(code)) { showToast('Use six letters and numbers, like K7M 4XR.'); return; }
+  if (!validRoomCode(code)) { showToast('Use six letters and numbers, like K7M4XR.'); return; }
   button.disabled = true;
   button.classList.add('is-loading');
   button.innerHTML = '<span class="button-spinner"></span><span>Connecting...</span>';
@@ -1239,7 +1236,7 @@ async function connectToRoom(code, button) {
 
 function openJoinRoom(prefilledCode) {
   if (typeof prefilledCode !== 'string') prefilledCode = '';
-  openModal(`<form id="join-form"><h2 class="modal-title" id="modal-title">Join a room</h2><p class="modal-copy">Scan the QR code or enter the six characters shown on your other device.</p><button class="button button-ghost button-small join-scan-trigger" id="scan-room-btn" type="button"><i data-lucide="scan-line"></i><span>Scan QR code</span></button><div class="join-scanner" id="join-scanner" hidden><div class="join-video-frame"><video id="join-qr-video" playsinline muted aria-label="QR code camera preview"></video><span class="join-scan-corner join-scan-corner-top-left"></span><span class="join-scan-corner join-scan-corner-top-right"></span><span class="join-scan-corner join-scan-corner-bottom-left"></span><span class="join-scan-corner join-scan-corner-bottom-right"></span></div><button class="button button-ghost button-small" id="stop-scan-btn" type="button">Stop camera</button></div><p class="join-scanner-status" id="join-scanner-status" role="status"></p><label class="join-code-label" for="join-code">Room code</label><input class="join-input" id="join-code" autocomplete="one-time-code" autocapitalize="characters" autocorrect="off" spellcheck="false" placeholder="K7M 4XR" aria-label="Six character room code"><div class="modal-actions" style="margin-top:22px"><button class="button button-primary" id="connect-room" type="submit"><span>Connect to room</span> <span>\u2192</span></button></div></form>`);
+  openModal(`<form id="join-form"><h2 class="modal-title" id="modal-title">Join a room</h2><p class="modal-copy">Scan the QR code or enter the six characters shown on your other device.</p><button class="button button-ghost button-small join-scan-trigger" id="scan-room-btn" type="button"><i data-lucide="scan-line"></i><span>Scan QR code</span></button><div class="join-scanner" id="join-scanner" hidden><div class="join-video-frame"><video id="join-qr-video" playsinline muted aria-label="QR code camera preview"></video><span class="join-scan-corner join-scan-corner-top-left"></span><span class="join-scan-corner join-scan-corner-top-right"></span><span class="join-scan-corner join-scan-corner-bottom-left"></span><span class="join-scan-corner join-scan-corner-bottom-right"></span></div><button class="button button-ghost button-small" id="stop-scan-btn" type="button">Stop camera</button></div><p class="join-scanner-status" id="join-scanner-status" role="status"></p><label class="join-code-label" for="join-code">Room code</label><input class="join-input" id="join-code" autocomplete="one-time-code" autocapitalize="characters" autocorrect="off" spellcheck="false" placeholder="K7M4XR" aria-label="Six character room code"><div class="modal-actions" style="margin-top:22px"><button class="button button-primary" id="connect-room" type="submit"><span>Connect to room</span> <span>\u2192</span></button></div></form>`);
   const input = document.querySelector('#join-code');
   input.value = prefilledCode;
   input.addEventListener('input', () => { input.value = normalizeRoomCode(input.value).replace(/[^A-Z0-9]/g, '').slice(0, 6); });
@@ -1286,9 +1283,8 @@ function openChat(code, { creator = false, mode = lanMode ? 'lan' : 'firebase' }
   if (mode === 'firebase') history.replaceState({ room: code }, '', location.pathname);
 
   // Format code display
-  const formattedCode = `${code.slice(0, 3)} ${code.slice(3)}`;
-  document.querySelector('#chat-room-code-text').textContent = formattedCode;
-  document.querySelector('#chat-sidebar-code').textContent = formattedCode;
+  document.querySelector('#chat-room-code-text').textContent = code;
+  document.querySelector('#chat-sidebar-code').textContent = code;
 
   // Setup Sidebar QR
   const qrContainer = document.querySelector('#chat-qr-container');
