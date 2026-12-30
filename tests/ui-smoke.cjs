@@ -68,6 +68,17 @@ async function fixturePage(browser, options = {}) {
   return {page, errors, disconnect:()=>{offline=true;}};
 }
 
+async function checkLandingContent(page) {
+  const headline = await page.innerText('.simple-home-intro h1');
+  assert.equal(headline.replace(/\s+/g, ' '), 'Move it. Then forget it.');
+  assert.equal(await page.innerText('.simple-home-intro > p'),
+    'Share text, links, and files between devices. No account needed.');
+  assert(await page.isVisible('.home-transfer'));
+  assert(await page.isVisible('.simple-home-footer'));
+  assert.equal(await page.innerText('.simple-home-footer > span:first-child'), 'Rooms close automatically.');
+  assert.equal(await page.getAttribute('.simple-home-footer a', 'href'), 'https://github.com/harshhhhal/LoopFlow');
+}
+
 async function testPhone(browser) {
   const {page, errors} = await fixturePage(browser, {isMobile:true, hasTouch:true});
   const sizes = [[320,568],[360,640],[390,844],[430,932],[568,320],[667,375],[844,390]];
@@ -75,8 +86,7 @@ async function testPhone(browser) {
   await page.waitForSelector('.page-loader.is-done', {state:'attached'});
   for (const [width,height] of sizes) {
     await page.setViewportSize({width,height});
-    assert(await page.isVisible('.home-phone-copy'));
-    assert(await page.isHidden('.home-transfer'));
+    await checkLandingContent(page);
     assert(await page.isHidden('#home-steps'));
     assert(await page.isVisible('.home-help-toggle'));
     const actions = await page.locator('.simple-home-actions button').evaluateAll(buttons =>
@@ -94,6 +104,7 @@ async function testPhone(browser) {
   await page.tap('.home-help-toggle');
   assert.equal(await page.getAttribute('.home-help-toggle','aria-expanded'),'true');
   assert.equal(await page.locator('#home-steps li:visible').count(),3);
+  await checkLandingContent(page);
   await page.setViewportSize({width:320,height:568});
   await page.tap('.home-help-toggle');
   assert(await page.isHidden('#home-steps'));
@@ -233,8 +244,7 @@ async function run(browser) {
   const focus = () => page.evaluate(()=>document.activeElement.id);
   const room = '/chat?room=123456&creator=1';
   await go();
-  assert(await visible('.home-wide-copy'));
-  assert(await visible('.home-transfer'));
+  await checkLandingContent(page);
   assert(await visible('#home-steps'));
   assert(!await visible('.home-help-toggle'));
   await size(320,568);

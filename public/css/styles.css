@@ -5040,8 +5040,8 @@ body.simple-home .simple-home-actions .simple-join-button:hover > svg {
 
 .simple-join-button .join-mark { display: none; }
 
-/* Keep the desktop introduction and instructions visible outside phone layouts. */
-.home-phone-copy, .home-help-toggle { display: none; }
+/* The introduction, illustration and footer are shared at every size. */
+.home-help-toggle { display: none; }
 
 @media (max-width: 760px), (max-width: 1024px) and (max-height: 520px) and (pointer: coarse) {
   body.simple-home {
@@ -5065,30 +5065,31 @@ body.simple-home .simple-home-actions .simple-join-button:hover > svg {
     grid-template-columns: minmax(0, 1fr);
     align-content: center;
     gap: 18px;
-    padding: 24px 0 max(9svh, env(safe-area-inset-bottom));
+    padding: 24px 0;
   }
-  .home-wide-copy,
   .simple-home-help > div,
-  .simple-home-help .home-transfer,
-  .simple-home-help .home-help-toggle[aria-expanded="false"] ~ ol,
-  .simple-home-shell:has(.home-help-toggle[aria-expanded="false"]) .simple-home-footer {
+  .simple-home-help .home-help-toggle[aria-expanded="false"] ~ ol {
     display: none;
   }
-  .home-phone-copy { display: block; }
+  .simple-home-help { display: contents; }
+  .home-transfer {
+    order: -1;
+    width: min(58%, 224px);
+    margin: 0 0 6px;
+  }
   .simple-home-intro h1 {
     margin: 0;
-    font-size: clamp(38px, 13vw, 65px);
+    font-size: clamp(34px, 12vw, 60px);
     line-height: 1.06;
     letter-spacing: -.065em;
     font-weight: 500;
   }
   .simple-home-intro h1 em { letter-spacing: -.045em; }
-  .home-period { color: #cf7015; }
   .simple-home-intro > p {
     font-size: 16px;
     margin: 22px 0 0;
     line-height: 1.55;
-    max-width: 28ch;
+    max-width: 36ch;
     text-wrap: balance;
   }
   .simple-home-actions {
@@ -5125,7 +5126,6 @@ body.simple-home .simple-home-actions .simple-join-button:hover > svg {
     background: none;
   }
   .simple-home-actions button > span svg { width: 20px; height: 20px; color: inherit; }
-  .simple-home-help { width: 100%; border: none; padding: 0; }
   .home-help-toggle {
     margin: 0 auto;
     min-height: 44px;
@@ -5142,7 +5142,7 @@ body.simple-home .simple-home-actions .simple-join-button:hover > svg {
     display: grid;
     grid-template-columns: 1fr;
     gap: 16px;
-    margin: 16px 0 0;
+    margin: 0;
   }
   .simple-home-help li {
     display: grid;
@@ -5153,15 +5153,20 @@ body.simple-home .simple-home-actions .simple-join-button:hover > svg {
   }
   .simple-home-help li span { margin: 0; width: 24px; height: 24px; font-size: 12px; }
   .simple-home-help li p { margin: 1px 0 0; font-size: 14px; }
-  .simple-home .simple-home-footer { flex-direction: row; gap: 10px; padding-block: 0; }
+  .simple-home .simple-home-footer {
+    flex-direction: row;
+    gap: 10px;
+    padding-block: 0 env(safe-area-inset-bottom);
+  }
   .simple-home .simple-home-footer span { max-width: none; }
   .simple-home .simple-home-footer a { display: inline-block; padding-block: 14px; }
 }
 
 @media (max-width: 760px) and (max-height: 650px) {
-  .simple-home-main { gap: 10px; padding-block: 20px 32px; }
-  .simple-home-intro > p { margin-top: 16px; }
-  .simple-home-actions { margin-top: 26px; }
+  .simple-home-main { gap: 10px; padding-block: 12px; }
+  .home-transfer { width: 154px; }
+  .simple-home-intro > p { margin-top: 14px; font-size: 15px; }
+  .simple-home-actions { margin-top: 22px; }
 }
 
 /* Short phone screens in landscape. */
@@ -5169,17 +5174,19 @@ body.simple-home .simple-home-actions .simple-join-button:hover > svg {
        (min-width: 540px) and (max-height: 520px) and (max-width: 1024px) and (pointer: coarse) {
   .simple-home .simple-home-shell { width: min(100% - 48px, 760px); }
   .simple-home .simple-home-header { height: 56px; }
-  .simple-home-main { gap: 8px; padding-block: 16px; }
-  .simple-home-intro {
-    display: grid;
-    max-width: none;
+  .simple-home-main {
     grid-template-columns: 1fr minmax(200px, .84fr);
-    align-items: center;
-    gap: 14px 28px;
+    gap: 8px 28px;
+    padding-block: 12px;
   }
+  .simple-home-intro { display: contents; }
+  .home-transfer { grid-column: 2; grid-row: 1; justify-self: center; width: 156px; margin: 0; }
   .simple-home-intro h1 { font-size: clamp(32px, 5.7vw, 44px); }
   .simple-home-intro > p { margin: 0; font-size: 14px; }
-  .simple-home-actions { grid-column: 2; grid-row: 1 / 3; margin: 0; }
+  .simple-home-actions { grid-column: 2; grid-row: 2 / 4; margin: 0; }
+  .simple-home-actions button { min-height: 48px; }
+  .home-help-toggle { margin: 0; justify-self: start; }
+  .simple-home-help ol { grid-column: 1 / -1; }
 }
 
 /* Keep the two-column desktop layout in short browser windows. */
@@ -5197,8 +5204,8 @@ body.simple-home .simple-home-actions .simple-join-button:hover > svg {
   .simple-home-actions { grid-template-rows: auto; margin: 0; }
   .simple-home-actions button { height: auto; min-height: 48px; justify-content: center; padding: 6px; }
   .simple-home-actions button > span:nth-child(2) { flex: none; }
-  .simple-home-actions button > svg, .simple-home-actions .create-mark,
-  .simple-home-help .home-transfer { display: none; }
+  .simple-home-actions button > svg, .simple-home-actions .create-mark { display: none; }
+  .simple-home-help .home-transfer { width: 150px; margin-top: 8px; }
   .simple-home-help { padding: 0; border: 0; }
   .simple-home-help .home-transfer + ol { display: grid; gap: 10px; margin: 12px 0 0; }
   .simple-home-help li { grid-template-columns: 22px 1fr; border: 0; gap: 10px; padding: 0; }
