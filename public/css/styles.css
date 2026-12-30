@@ -5221,7 +5221,8 @@ body.simple-home .simple-home-actions .simple-join-button:hover > svg {
   flex-direction: column;
   --copy: color-mix(in srgb, var(--ink) 78%, var(--bg));
 }
-.help-shell main { flex: 1; }
+html:has(.help-page) { scrollbar-gutter: stable; }
+.help-shell main { flex: 1 0 auto; }
 .help-shell main > section { scroll-margin-top: 130px; }
 .help-shell .simple-home-brand { font-size: 17px; }
 .help-tabs {
@@ -5298,11 +5299,14 @@ body.simple-home .simple-home-actions .simple-join-button:hover > svg {
   .help-shell .simple-home-header { height: auto; min-height: 106px; flex-wrap: wrap; padding-top: 10px; }
   .help-tabs { order: 1; width: 100%; justify-content: space-between; margin: 0; gap: 0; height: 46px; }
   .help-tabs a { font-size: clamp(12px, 3.45vw, 14px); }
+}
+@media (max-width: 800px) {
   .help-contact { grid-template-columns: minmax(0, 1fr); }
+  .help-contact > div:first-child p { max-width: none; }
   #contact-form, #contact-success { margin-top: 24px; }
   #contact-status { grid-column: 1; }
   .help-shell .help-contact { padding-block: 28px; }
-  .help-shell .help-contact h2 { margin-bottom: 10px; }
+  .help-shell .help-contact h2 { margin-bottom: 12px; }
   #contact-form { gap: 16px; }
   #contact-form textarea { height: 120px; }
   #contact-form button { width: 100%; justify-content: center; }
@@ -5626,6 +5630,10 @@ body.simple-home .simple-home-actions .simple-join-button:hover > svg {
 }
 @media (prefers-reduced-motion: no-preference) {
   html:has(.help-page) { scroll-behavior: smooth; }
+  @keyframes help-panel-in { from { opacity: .35; } to { opacity: 1; } }
+  .help-shell main > [role="tabpanel"]:not([hidden], .help-hero) {
+    animation: help-panel-in .18s ease-out;
+  }
   .help-copy, .help-hero-visual { animation: help-arrive .6s cubic-bezier(.2,.7,.25,1) backwards; }
   .help-hero-visual { animation-delay: .09s; }
   .help-actions svg, .help-faq summary::after { transition: transform .26s ease; }
@@ -6102,16 +6110,3 @@ body.simple-room-page.keyboard-open #chat-view {
   .room-create-flow .room-create-start-screen { gap: 12px; }
   .room-create-flow .room-create-start-controls .modal-actions { margin-top: 10px; }
 }
-
-/* The verification number must be readable before a guest can enter the room. */
-.chat-page .pairing-check {
-  min-height: 100dvh;
-  padding: 24px;
-  text-align: center;
-  gap: 18px;
-  background: var(--bg);
-}
-.chat-page .pairing-check b { font-size: 17px; }
-.pairing-check h2 { color: var(--ink); font-size: clamp(28px, 7vw, 42px); letter-spacing: .08em; font-variant-numeric: tabular-nums; margin: 0; }
-.pairing-check p { max-width: 36ch; font-size: 15px; line-height: 1.55; }
-.pairing-check a { color: var(--ink); text-decoration: underline; }

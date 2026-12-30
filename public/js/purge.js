@@ -17,7 +17,7 @@ export async function purgeRoom(db, id) {
 // Only an authenticated administrator can clean up expired support and pairing metadata.
 export async function maintainRecords(db) {
   const now = Date.now() - 60000;
-  for (const [name, field, days] of [['contactLimits','sentAt',1],['contactRequests','retentionStart',90],['cleanup','expiresAt',0],['invites','expiresAt',0]]) {
+  for (const [name, field, days] of [['joinLimits','checkedAt',1],['contactLimits','sentAt',1],['contactRequests','retentionStart',90],['cleanup','expiresAt',0],['invites','expiresAt',0]]) {
     const cutoff = Timestamp.fromMillis(now - days * 86400000);
     const page = await getDocsFromServer(query(collection(db, name), where(field,'<=',cutoff),limit(100)));
     for (const item of page.docs) {

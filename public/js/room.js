@@ -10,9 +10,7 @@ let current;
 let expiryTimer;
 const unavailable = () => new RoomNotice('Room unavailable. Check the code or ask the host to create a new room.');
 
-export function makeRoomCode() {
-  return String(100000 + crypto.getRandomValues(new Uint32Array(1))[0] % 900000);
-}
+export { makeRoomCode } from './room-code.js';
 
 function restored() {
   const saved = JSON.parse(sessionStorage.getItem(storageName) || 'null');
@@ -48,8 +46,7 @@ async function signIn() {
 }
 
 export async function createRoom(code, lifetimeMinutes = 30) {
-  const ownerId = await signIn();
-  const keys = await keyPair();
+  const [ownerId, keys] = await Promise.all([signIn(), keyPair()]);
   const session = doc(collection(db, 'sessions'));
   const secret = encode(crypto.getRandomValues(new Uint8Array(32)));
   const expiresAt = Timestamp.fromMillis(Date.now() + Number(lifetimeMinutes) * 60000);
@@ -66,62 +63,71 @@ export async function createRoom(code, lifetimeMinutes = 30) {
 }
 
 // A request is visible only to its author and the host. A timed-out request can be replaced.
-async function requestAccess(invite, uid, showVerification) {
+async function requestAccess(invite, uid) {
   const { sessionId: id, publicKey } = invite;
   const ref = doc(db, 'pairings', id);
   const guest = await keyPair();
-  const { key, verification } = await pairDevices(guest.privateKey, publicKey, id);
-  const hide = showVerification(verification);
-  try {
-    await setDoc(ref, { uid, publicKey: guest.publicKey, sentAt: serverTimestamp(), wrapped: null })
-      .catch(() => { throw new RoomNotice('Room full or another request is pending. Try again in a minute.'); });
-    const wrapped = await new Promise((resolve, reject) => {
-      const finish = result => {
-        clearTimeout(timer);
-        stop();
-        if (result) resolve(result);
-        else reject(new RoomNotice('Join request declined or expired.'));
-      };
-      const timer = setTimeout(() => finish(null), 60000);
-      const stop = onSnapshot(ref, snap => {
-        if (!snap.exists() || snap.get('publicKey') !== guest.publicKey) finish(null);
-        else if (snap.get('wrapped')) finish(snap.get('wrapped'));
-      }, () => finish(null));
-    });
-    return encode(await unseal(key, id + '/' + uid, decode(wrapped)));
-  } finally { hide(); }
+  const key = await pairDevices(guest.privateKey, publicKey, id);
+  await setDoc(ref, { uid, publicKey: guest.publicKey, sentAt: serverTimestamp(), wrapped: null })
+    .catch(() => { throw new RoomNotice('Room full or another request is pending. Try again in a minute.'); });
+  const wrapped = await new Promise((resolve, reject) => {
+    const finish = result => {
+      clearTimeout(timer);
+      stop();
+      if (result) resolve(result);
+      else reject(new RoomNotice('Could not connect. Keep the host screen open and try again.'));
+    };
+    const timer = setTimeout(() => finish(null), 60000);
+    const stop = onSnapshot(ref, snap => {
+      if (!snap.exists() || snap.get('publicKey') !== guest.publicKey) finish(null);
+      else if (snap.get('wrapped')) finish(snap.get('wrapped'));
+    }, () => finish(null));
+  });
+  return encode(await unseal(key, id + '/' + uid, decode(wrapped)));
 }
 
-export async function joinRoom(code, { preview = false, showVerification } = {}) {
+export async function joinRoom(code, { preview = false } = {}) {
   const uid = await signIn();
-  const invite = await getDocFromServer(doc(db, 'invites', code)).catch(() => null);
-  if (!invite?.exists()) throw unavailable();
-  const id = invite.get('sessionId');
-  if (preview) return;
   const saved = restored();
-  const session = doc(db, 'sessions', id);
-  const data = saved?.id === id ? saved : {
-    code, id, expires: invite.get('expiresAt').toMillis(),
-    secret: await requestAccess(invite.data(), uid, showVerification)
-  };
+  let data = saved?.code === code ? saved : null;
+  if (!data) {
+    // The landing form already reserved this lookup. Carry only public data across navigation.
+    const pending = JSON.parse(sessionStorage.getItem('loopflow_pending') || 'null');
+    sessionStorage.removeItem('loopflow_pending');
+    if (!preview && pending?.code === code && pending.uid === uid && pending.until > Date.now()) {
+      data = pending;
+    } else {
+      await setDoc(doc(db, 'joinLimits', uid), { code, checkedAt: serverTimestamp() })
+        .catch(() => { throw new RoomNotice('Wait three seconds before trying another room code.'); });
+      const invite = await getDocFromServer(doc(db, 'invites', code)).catch(() => null);
+      if (!invite?.exists()) throw unavailable();
+      data = { code, id: invite.get('sessionId'), publicKey: invite.get('publicKey'),
+        expires: invite.get('expiresAt').toMillis() };
+      if (preview) {
+        sessionStorage.setItem('loopflow_pending', JSON.stringify({ ...data, uid, until: Date.now() + 15000 }));
+        return;
+      }
+    }
+    const secret = await requestAccess({sessionId: data.id, publicKey: data.publicKey}, uid);
+    data = { code, id: data.id, expires: data.expires, secret };
+  }
+  if (preview) return;
+  const session = doc(db, 'sessions', data.id);
   const room = (await getDocFromServer(session).catch(() => null))?.data();
   if (!room || room.status !== 'active' || room.expiresAt.toMillis() <= Date.now()) throw unavailable();
   await remember(data);
   return { room };
 }
 
-async function reviewRequest(room, request, stillWatching) {
+async function connectGuest(room, request, stillWatching) {
   const { uid, publicKey, sentAt } = request.data();
   if (!sentAt || sentAt.toMillis() + 60000 <= Date.now()) return;
-  const { key, verification } = await pairDevices(room.privateKey, publicKey, room.id);
+  const key = await pairDevices(room.privateKey, publicKey, room.id);
   if (!stillWatching()) return;
-  const accept = window.confirm('Allow another device into this room?\n\nOnly approve if its screen shows ' +
-    verification + '.\n\nIt will be able to read all messages and files in this room.');
-  const wrapped = accept && encode(await seal(key, room.id + '/' + uid, decode(room.secret)));
+  const wrapped = encode(await seal(key, room.id + '/' + uid, decode(room.secret)));
   await runTransaction(db, async tx => {
     const latest = await tx.get(request.ref);
     if (!latest.exists() || latest.get('publicKey') !== publicKey || latest.get('uid') !== uid || latest.get('wrapped')) return;
-    if (!accept) return tx.delete(request.ref);
     tx.update(request.ref, { wrapped });
     tx.update(room.ref, { guestId: uid, activeUsers: 2 });
   });
@@ -133,8 +139,8 @@ export function watchRoom(code, onRoom, onError) {
   const stop = onSnapshot(room.ref, snap => onRoom(snap.data() || null), onError);
   const stopRequests = room.privateKey && onSnapshot(doc(db, 'pairings', room.id), snap => {
     if (snap.exists() && !snap.get('wrapped') && !snap.metadata.hasPendingWrites) {
-      reviewRequest(room, snap, () => watching).catch(() => {
-        if (watching) window.alert('Could not approve this request. Ask the other device to retry.');
+      connectGuest(room, snap, () => watching).catch(() => {
+        if (watching) console.warn('Could not finish connecting the second device.');
       });
     }
   }, () => {});

@@ -1,7 +1,8 @@
 // LoopFlow LAN companion. Run from the project root: node server/lan-server.js
 // It keeps temporary room data in memory and serves this project to devices on the same LAN/hotspot.
 import http from 'node:http';
-import { randomInt, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
+import { makeRoomCode } from '../public/js/room-code.js';
 import { readFile, stat } from 'node:fs/promises';
 import { createReadStream } from 'node:fs';
 import { extname, join, normalize } from 'node:path';
@@ -45,14 +46,14 @@ export const server = http.createServer(async (request, response) => {
   try {
     if (url.pathname === '/api/health') return json(response, 200, { mode: 'lan', address: localAddress(), port: PORT });
     if (url.pathname === '/api/rooms' && request.method === 'POST') {
-      let id; do { id = String(randomInt(100000, 1000000)); } while (rooms.has(id));
+      let id; do { id = makeRoomCode(); } while (rooms.has(id));
       const data = await body(request);
       const lifetimeMinutes = Math.min(120, Math.max(10, Number(data.lifetimeMinutes) || 30));
       const room = { id, host: randomUUID(), guest: null, expiresAt: Date.now() + lifetimeMinutes * 60 * 1000, lifetimeMinutes, activeUsers: 1, messages: [], files: [], clients: new Set() };
       setMembership(response, room, room.host);
       rooms.set(id, room); return json(response, 201, { ...snapshot(room), address: localAddress(), port: PORT });
     }
-    const match = url.pathname.match(/^\/api\/rooms\/(\d{6})(?:\/(messages|files|events|clear))?$/);
+    const match = url.pathname.match(/^\/api\/rooms\/([A-HJ-NP-Z2-9]{6})(?:\/(messages|files|events|clear))?$/);
     if (match) {
       const room = getRoom(match[1], response); if (!room) return;
       const action = match[2];

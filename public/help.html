@@ -66,7 +66,7 @@
           </div>
         </div>
 
-        <div class="help-hero-visual" role="img" aria-label="A laptop and phone showing the same six-digit room code">
+        <div class="help-hero-visual" role="img" aria-label="A laptop and phone showing the same six-character room code">
           <div class="visual-orbit orbit-one"></div>
           <div class="visual-orbit orbit-two"></div>
           <div class="visual-device visual-laptop">
@@ -75,7 +75,7 @@
               <span class="visual-window-line"></span>
               <strong>LoopFlow</strong>
               <small>Room ready</small>
-              <b>482 716</b>
+              <b>K7M 4XR</b>
             </div>
             <span class="visual-laptop-base"></span>
           </div>
@@ -84,7 +84,7 @@
               <span class="visual-phone-notch"></span>
               <i data-lucide="qr-code"></i>
               <small>Scan to join</small>
-              <b>482 716</b>
+              <b>K7M 4XR</b>
             </div>
           </div>
           <div class="visual-connection"><span></span><i data-lucide="arrow-left-right"></i><span></span></div>
@@ -106,11 +106,11 @@
           </li>
           <li>
             <div class="guide-example" aria-hidden="true">
-              <div class="guide-code"><i data-lucide="qr-code"></i><div><small>Room code</small>482 716</div></div>
+              <div class="guide-code"><i data-lucide="qr-code"></i><div><small>Room code</small>K7M 4XR</div></div>
               <span><i data-lucide="scan-line"></i>Scan QR code</span>
             </div>
             <h3>Join on the second device</h3>
-            <p>Scan the QR code on the first screen. Or open LoopFlow, choose <strong>Join a room</strong> and type in the 6-digit code. Compare the eight digits on both screens and approve the match on the first device.</p>
+            <p>Scan the QR code on the first screen. Or open LoopFlow, choose <strong>Join a room</strong> and type in the 6-character code. Keep the first screen open. The second device connects automatically.</p>
           </li>
           <li>
             <div class="guide-example" aria-hidden="true">
@@ -179,7 +179,7 @@
           </details>
           <details>
             <summary>Who can join my room?</summary>
-            <p>The code lets someone request access. Check the number on both screens before approving. <a href="#privacy">Read about room privacy</a>.</p>
+            <p>Anyone with the code can take the open guest spot. <a href="#privacy">Read about room privacy</a>.</p>
           </details>
           <details>
             <summary>What happens when the room closes?</summary>
@@ -190,15 +190,15 @@
       <section class="help-faq help-privacy" id="privacy" aria-labelledby="privacy-title">
         <div>
           <h2 id="privacy-title">Privacy</h2>
-          <p><strong>Cloud messages and files are end-to-end encrypted.</strong> Only approve a device if you can see the same eight digits on its screen. Decline unexpected requests.</p>
-          <p>The timer closes the chat. It doesn’t guarantee that stored copies are deleted.</p>
+          <p><strong>Cloud messages and files are end-to-end encrypted.</strong> Keep your code private. If an unexpected device connects, close the room immediately.</p>
           <a href="#contact" class="faq-contact">Ask a privacy question <i data-lucide="arrow-right" aria-hidden="true"></i></a>
         </div>
         <div>
           <details open>
             <summary>Who can access my room?</summary>
-            <p>Keep the code, QR image and link private. They let someone request a place. The host must approve the second browser before it can read the room, including earlier messages. Anyone you approve can save copies.</p>
-            <p>Firebase signs browsers in anonymously. Cloud rules restrict content to the host and one approved guest while the room is open. Admins can see activity and close a room. The dashboard has no access to the messages, files or encryption keys.</p>
+            <p>Anyone with the six-character code, QR image or link can take the open guest spot. The first guest joins automatically and can read and save earlier messages and files. LoopFlow does not verify who is on the other device.</p>
+            <p>If you shared the code by mistake, close the room and create a new one. Clearing the chat keeps the same code. Each anonymous account can try one code every three seconds.</p>
+            <p>Firebase signs browsers in anonymously. Cloud rules restrict content to the host and one guest while the room is open. Admins can see activity and close a room. The dashboard has no access to the messages, files or encryption keys.</p>
           </details>
           <details>
             <summary>Where do my messages and files go?</summary>
@@ -213,12 +213,12 @@
           <details>
             <summary>What does my browser remember?</summary>
             <p>Your browser remembers your theme and Firebase sign-in and caches app resources. Room keys use temporary tab storage so a reload can reconnect. Leaving or expiry clears them in the open tab. History and restored tabs may retain room information.</p>
-            <p>The QR scanner reads camera images on your device. You can enter the six digits instead. The paste button puts clipboard text in the message box for you to review before sending.</p>
+            <p>The QR scanner reads camera images on your device. You can enter the six letters and numbers instead. The paste button puts clipboard text in the message box for you to review before sending.</p>
           </details>
           <details>
             <summary>How is usage measured?</summary>
             <p>Usage reports retain anonymous sign-in IDs, first-seen times, random session IDs, hosts, activity times and file sizes. These let admins count users, rooms, texts, files and bytes after cleanup. They have no automatic expiry.</p>
-            <p>Vercel serves the site, including fonts, icons and QR tools. Vercel and Firebase receive network information such as IP addresses. The app no longer loads Google Tag Manager on these pages.</p>
+            <p>Vercel serves the site, including fonts, icons and QR tools. Vercel and Firebase receive network information such as IP addresses. Firestore keeps the last code lookup and time per anonymous account to slow guesses. Admin sign-in triggers cleanup of lookups older than one day.</p>
             <p><label><input id="share-page-views" type="checkbox"> Share page views with Google Analytics</label></p>
             <p>Optional and off by default. When enabled, the server can forward the page name (Home, Chat or Help) and a random tab ID. Your choice stays in this browser. Uncheck to stop future page views. Room statistics above are separate.</p>
           </details>

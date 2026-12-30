@@ -4,28 +4,30 @@ LoopFlow opens a temporary chat between two browsers. Send a link from your phon
 
 **[Open LoopFlow](https://loopfloww.vercel.app/)** · [Help](https://loopfloww.vercel.app/help) · [Privacy](https://loopfloww.vercel.app/help#privacy) · [Report a bug](https://loopfloww.vercel.app/help#contact)
 
-> **Compare the eight digits on both screens before approving a cloud guest.** Decline unexpected requests. Guests can read earlier messages and keep copies. The optional LAN companion uses unencrypted local HTTP.
+> **Keep the code, QR image and link private.** Anyone with one of them can take the open guest spot automatically, read earlier messages and save files. If an unexpected guest connects, close the room immediately. The optional LAN companion uses unencrypted local HTTP.
 
 ## From one screen to the other
 
 1. **Create a room.** On the first device, choose a duration of 10 minutes, 30 minutes, 1 hour, or 2 hours. The timer starts when you create the room.
-2. **Join on the second device.** Scan the QR code, open the room link, or choose **Join a room** and enter the six-digit code. Keep all three private. Compare the separate verification number and approve the matching device on the host.
+2. **Join on the second device.** Leave the host tab open. Scan the QR code, open the room link, or choose **Join a room** and enter the six-character code, such as **K7M 4XR**. Lowercase works. Spaces and hyphens are optional. Joining happens automatically.
 3. **Share in either direction.** Send a message, paste a link, or attach files. Both screens show the conversation, the device count, and the time left.
+
+**Shared a code by mistake?** Close the room and create a new one to get a fresh code. Clearing the chat leaves the current invitation valid. A guest who already downloaded a file can keep it.
 
 ### What you can do in a room
 
 - **Text and links.** Paste text into the message box and edit it before sending. Select a message to copy it or follow a link to open it. You can retry a failed message.
 - **Files and folders.** Drag files into the chat or use the attachment menu. The limit is **50 MiB per file**, including files inside folders. You can watch or cancel an upload. Files that already finished uploading may remain.
 - **Previews and downloads.** Use photo thumbnails in **Shared Files** to find an image. Download individual files or save the room’s files as a ZIP that preserves folder paths.
-- **Room controls.** The host can clear the conversation while keeping the room open or choose **Close room** to end the session for both devices. Refreshing or closing a browser tab can leave the room open. A guest who chooses Leave can request approval again. Closing a guest tab without leaving may reserve its place until the room ends.
+- **Room controls.** The host can clear the conversation while keeping the room open or choose **Close room** to end the session for both devices. Refreshing or closing a browser tab can leave the room open. A guest who chooses Leave can rejoin if the guest spot is still open. Closing a guest tab without leaving may reserve its place until the room ends.
 
 ## Privacy and transparency
 
 ### Who can read a cloud room?
 
-The six-digit code locates an invitation. A browser that knows it can ask to join. Each room has a separate random session ID. [Firestore rules](firestore.rules) restrict content to the host and one approved anonymous Firebase account while the room is active. Membership is per account, so tabs sharing the same sign-in are not separate identities.
+Each code contains letters and digits and skips I, O, 1 and 0. The first guest to present the code connects without an identity check. Cloud lookups are limited to one every three seconds per Firebase account. This limit cannot prevent guesses across multiple accounts. Each room has a separate random session ID. [Firestore rules](firestore.rules) restrict content to the host and one paired anonymous Firebase account while the room is active. Membership is per account, so tabs sharing the same sign-in are not separate identities.
 
-Browsers [encrypt content](public/js/crypto.js) before sending it to Firestore. The host generates a random 256-bit room secret. The two browsers use Web Crypto P-256 ECDH and HKDF to derive a verification number and a separate key for sending the room secret. The host must check the number against the guest screen. AES-GCM protects message text, cancellation details, filenames, paths and bytes. File chunks are bound to their document paths. Files up to 300 KiB travel inside the encrypted entry. Larger files use encrypted Firestore parts up to 512 KiB each. There are no new Storage download links, WebRTC connections or STUN requests.
+Browsers [encrypt content](public/js/crypto.js) before sending it to Firestore. The host generates a random 256-bit room secret. The two browsers use Web Crypto P-256 ECDH and HKDF to derive a key that protects the room secret during automatic pairing. Neither device verifies the identity of the other, so a compromised pairing service could substitute a key. AES-GCM protects message text, cancellation details, filenames, paths and bytes. File chunks are bound to their document paths. Files up to 300 KiB travel inside the encrypted entry. Larger files use encrypted Firestore parts up to 512 KiB each. There are no new Storage download links, WebRTC connections or STUN requests.
 
 This depends on the integrity of the delivered website, the browser and both devices. The implementation has not had an independent security audit. Do not use it for passwords, private keys or other high-risk information. Cloud providers can see connection information, identifiers, timings, activity types and sizes. Someone who saves a key and encrypted data can keep that copy.
 
@@ -33,7 +35,7 @@ This depends on the integrity of the delivered website, the browser and both dev
 
 - **Clear** freezes writes while the host deletes entries and file parts, including unfinished uploads. If interrupted, reopen the host tab and retry Clear. The room stays open.
 - **Close** revokes access and asks the host browser to delete the encrypted entries and parts. Server-time rules also cut off content at expiry when both browsers are offline.
-- **Cleanup** runs daily on Vercel when configured. It uses Firestore rules and an index of random document IDs. Expired tickets can be listed and deleted without sign-in, exposing random item and session IDs, record category and deadline until cleanup. A ticket can only be removed when its payload is gone. No service-account key is required. The job deletes expired ciphertext without reading it. Opening the admin dashboard also clears expired pairing and invitation metadata. Quota limits, missing credentials, interruptions and backlogs can delay physical deletion. Previous downloads, mail and backups have separate lifetimes. Legacy data needs a separate migration.
+- **Cleanup** runs daily on Vercel when configured. It uses Firestore rules and an index of random document IDs. Expired tickets can be listed and deleted without sign-in, exposing random item and session IDs, record category and deadline until cleanup. A ticket can only be removed when its payload is gone. No service-account key is required. The job deletes expired ciphertext without reading it. Opening the admin dashboard also clears expired pairing and invitation metadata. Admin sign-in also targets lookup records older than one day. Each record contains the account ID, last attempted code and timestamp. Quota limits, missing credentials, interruptions and backlogs can delay physical deletion. Previous downloads, mail and backups have separate lifetimes. Legacy data needs a separate migration.
 - **Browser storage** includes the theme, Firebase sign-in, cached application assets and temporary room keys in tab storage to support reloads. Using Leave or Close removes the keys after success. Live tabs drop keys at expiry. Restored sessions and history can retain room information. New cloud invitations use URL fragments and the app removes them from the address bar. The service worker skips navigation responses and API data. Clear site data and saved files on shared devices.
 - **Camera and clipboard** operate locally. The QR scanner stops the camera when scanning ends. Paste places text in the draft so you can review it before sending.
 
@@ -55,7 +57,7 @@ Use [Contact](https://loopfloww.vercel.app/help#contact) for questions, bugs and
 
 ### Optional LAN companion
 
-After building, run `node server/lan-server.js` and open its address on a trusted private network. The hosted app no longer probes localhost. LAN rooms use HTTP, in-memory messages, a six-digit code and separate host and guest cookies. The first guest with the code can join. Only the host can clear or close. LAN transfers are unencrypted and are excluded from the cloud dashboard. Do not expose the companion to the public internet.
+After building, run `node server/lan-server.js` and open its address on a trusted private network. The hosted app no longer probes localhost. LAN rooms use HTTP, in-memory messages, a six-character alphanumeric code and separate host and guest cookies. The first guest with the code can join. Only the host can clear or close. LAN transfers are unencrypted and are excluded from the cloud dashboard. Do not expose the companion to the public internet.
 
 ## Setup and rollout on Firebase Spark
 

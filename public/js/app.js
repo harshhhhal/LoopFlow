@@ -1,3 +1,4 @@
+import { normalizeRoomCode, validRoomCode } from './room-code.js';
 import { lanMode, lanOrigin, localBridgeAvailable, createLocalRoomWithExpiry, joinLocalRoom, deleteLocalRoom, clearLocalRoom, sendLocalMessage, uploadLocalFile, watchLocalRoom } from './lan.js';
 import { RoomNotice, MAX_FILE_SIZE, FILE_LIMIT_MESSAGE, getMimeType, isImageFile, dataUrlToBlob, formatBytes, formatMessageText } from './utils.js';
 
@@ -192,11 +193,11 @@ function stopQrScanner() {
 
 function scannedRoom(value) {
   const raw = String(value || '').trim();
-  if (/^\d{3}\s?\d{3}$/.test(raw)) return { code: raw.replace(/\s/g, '') };
+  if (validRoomCode(normalizeRoomCode(raw))) return { code: normalizeRoomCode(raw) };
   try {
     const url = new URL(raw);
-    const code = new URLSearchParams(url.hash.slice(1)).get('room') || url.searchParams.get('room');
-    if (!/^\d{6}$/.test(code || '')) return null;
+    const code = normalizeRoomCode(new URLSearchParams(url.hash.slice(1)).get('room') || url.searchParams.get('room'));
+    if (!validRoomCode(code)) return null;
     if (url.searchParams.get('mode') !== 'lan') return { code };
     // Only open a LAN companion on a private IPv4 address after confirmation.
     const local = /^(?:192\.168|10\.\d+|172\.(?:1[6-9]|2\d|3[01]))\.\d+\.\d+$/.test(url.hostname);
@@ -214,7 +215,7 @@ async function startQrScanner() {
   const scanButton = document.querySelector('#scan-room-btn');
   if (!scanner || !video || !status || !scanButton) return;
   if (!('BarcodeDetector' in window) || !navigator.mediaDevices?.getUserMedia) {
-    status.textContent = 'QR scanning is not supported here. Enter the six digits below.';
+    status.textContent = 'QR scanning is not supported here. Enter the six characters below.';
     scanner.hidden = true;
     scanButton.hidden = true;
     document.querySelector('#join-code')?.focus();
@@ -248,7 +249,8 @@ async function startQrScanner() {
         const room = barcodes.map(barcode => scannedRoom(barcode.rawValue)).find(Boolean);
         if (room) {
           stopQrScanner();
-          openQrRoomConfirmation(room);
+          if (room.localOrigin) openQrRoomConfirmation(room);
+          else location.assign(chatUrl(room.code));
           return;
         }
       } catch {}
@@ -260,8 +262,8 @@ async function startQrScanner() {
     stopQrScanner();
     document.querySelector('#join-code')?.focus();
     status.textContent = error?.name === 'NotAllowedError'
-      ? 'Camera access was blocked. Enter the six digits below instead.'
-      : 'Could not start the camera. Enter the six digits below instead.';
+      ? 'Camera access was blocked. Enter the six characters below instead.'
+      : 'Could not start the camera. Enter the six characters below instead.';
   }
 }
 
@@ -1106,7 +1108,7 @@ async function openCreateRoom(event) {
       waitingRoomCode = code;
       const roomUrl = location.origin + '/chat#room=' + code;
       const formattedCode = `${code.slice(0, 3)} ${code.slice(3)}`;
-      renderCreateRoomState('room-created', `<div class="room-create-screen-enter"><div class="room-share-header"><div class="eyebrow">ROOM CREATED</div><h2 class="modal-title" id="modal-title">Share your room.</h2><p class="modal-copy"><span id="waiting-expiry" role="timer"></span></p></div><div class="room-share-layout"><div class="room-share-qr-column"><div class="qr-large-card create-room-qr" id="create-room-qr"></div></div><div class="room-share-details"><p class="create-room-code">Room <span class="room-code-digits">${escapeHtml(formattedCode)}</span></p><div class="create-room-waiting" role="status" aria-live="polite"><span class="create-room-pulse" aria-hidden="true"></span><span id="create-room-waiting">Ready to connect</span></div><div class="modal-actions"><button class="button button-primary" id="enter-created-room" type="button">Enter room now</button></div></div></div></div>`);
+      renderCreateRoomState('room-created', `<div class="room-create-screen-enter"><div class="room-share-header"><div class="eyebrow">ROOM CREATED</div><h2 class="modal-title" id="modal-title">Share your room.</h2><p class="modal-copy"><span id="waiting-expiry" role="timer"></span></p></div><div class="room-share-layout"><div class="room-share-qr-column"><div class="qr-large-card create-room-qr" id="create-room-qr"></div></div><div class="room-share-details"><p class="create-room-code">Room <span class="room-code-digits">${escapeHtml(formattedCode)}</span></p><div class="create-room-waiting" role="status" aria-live="polite"><span class="create-room-pulse" aria-hidden="true"></span><span id="create-room-waiting">Keep this code private</span></div><div class="modal-actions"><button class="button button-primary" id="enter-created-room" type="button">Enter room now</button></div></div></div></div>`);
       focusDialog();
       const qr = document.querySelector('#create-room-qr');
       if (!window.QRCode) qr.textContent = 'Use the room code to join.';
@@ -1153,7 +1155,7 @@ async function openCreateRoom(event) {
           waitingRoomCode = null;
           openChat(code, { creator: true });
           requestAnimationFrame(() => closeModal());
-        }, participantJoined ? 1100 : 700);
+        }, 100);
       };
       document.querySelector('#enter-created-room')?.addEventListener('click', () => enterCreatedRoom(false));
       if (createdRoom.mode === 'firebase') {
@@ -1199,7 +1201,7 @@ function openQrRoomConfirmation({ code, localOrigin }) {
 
 async function connectToRoom(code, button) {
   const idleContent = [...button.childNodes];
-  if (code.length !== 6) { showToast('Enter all six digits or scan the QR code.'); return; }
+  if (!validRoomCode(code)) { showToast('Use six letters and numbers, like K7M 4XR.'); return; }
   button.disabled = true;
   button.classList.add('is-loading');
   button.innerHTML = '<span class="button-spinner"></span><span>Connecting...</span>';
@@ -1237,10 +1239,10 @@ async function connectToRoom(code, button) {
 
 function openJoinRoom(prefilledCode) {
   if (typeof prefilledCode !== 'string') prefilledCode = '';
-  openModal(`<form id="join-form"><h2 class="modal-title" id="modal-title">Join a room</h2><p class="modal-copy">Scan the QR code or enter the six digits shown on your other device.</p><button class="button button-ghost button-small join-scan-trigger" id="scan-room-btn" type="button"><i data-lucide="scan-line"></i><span>Scan QR code</span></button><div class="join-scanner" id="join-scanner" hidden><div class="join-video-frame"><video id="join-qr-video" playsinline muted aria-label="QR code camera preview"></video><span class="join-scan-corner join-scan-corner-top-left"></span><span class="join-scan-corner join-scan-corner-top-right"></span><span class="join-scan-corner join-scan-corner-bottom-left"></span><span class="join-scan-corner join-scan-corner-bottom-right"></span></div><button class="button button-ghost button-small" id="stop-scan-btn" type="button">Stop camera</button></div><p class="join-scanner-status" id="join-scanner-status" role="status"></p><label class="join-code-label" for="join-code">Room code</label><input class="join-input" id="join-code" autocomplete="one-time-code" inputmode="numeric" placeholder="000 000" aria-label="Six digit room code"><div class="modal-actions" style="margin-top:22px"><button class="button button-primary" id="connect-room" type="submit"><span>Connect to room</span> <span>\u2192</span></button></div></form>`);
+  openModal(`<form id="join-form"><h2 class="modal-title" id="modal-title">Join a room</h2><p class="modal-copy">Scan the QR code or enter the six characters shown on your other device.</p><button class="button button-ghost button-small join-scan-trigger" id="scan-room-btn" type="button"><i data-lucide="scan-line"></i><span>Scan QR code</span></button><div class="join-scanner" id="join-scanner" hidden><div class="join-video-frame"><video id="join-qr-video" playsinline muted aria-label="QR code camera preview"></video><span class="join-scan-corner join-scan-corner-top-left"></span><span class="join-scan-corner join-scan-corner-top-right"></span><span class="join-scan-corner join-scan-corner-bottom-left"></span><span class="join-scan-corner join-scan-corner-bottom-right"></span></div><button class="button button-ghost button-small" id="stop-scan-btn" type="button">Stop camera</button></div><p class="join-scanner-status" id="join-scanner-status" role="status"></p><label class="join-code-label" for="join-code">Room code</label><input class="join-input" id="join-code" autocomplete="one-time-code" autocapitalize="characters" autocorrect="off" spellcheck="false" placeholder="K7M 4XR" aria-label="Six character room code"><div class="modal-actions" style="margin-top:22px"><button class="button button-primary" id="connect-room" type="submit"><span>Connect to room</span> <span>\u2192</span></button></div></form>`);
   const input = document.querySelector('#join-code');
   input.value = prefilledCode;
-  input.addEventListener('input', () => { input.value = input.value.replace(/\D/g, '').slice(0, 6); });
+  input.addEventListener('input', () => { input.value = normalizeRoomCode(input.value).replace(/[^A-Z0-9]/g, '').slice(0, 6); });
   document.querySelector('#scan-room-btn')?.addEventListener('click', startQrScanner);
   document.querySelector('#stop-scan-btn')?.addEventListener('click', stopQrScanner);
   document.querySelector('#join-form').addEventListener('submit', event => {
@@ -1445,7 +1447,7 @@ async function requestLeaveRoom() {
     title: isRoomHost ? 'Leave and close this room?' : 'Leave this room?',
     message: isRoomHost
       ? 'Both devices will lose access to the chat. Stored copies may remain.'
-      : 'To rejoin a cloud room, request access and verify the new number with the host.',
+      : 'You can rejoin with the code while the guest spot is open.',
     confirmLabel: isRoomHost ? 'Close room' : 'Leave room'
   });
   if (confirmed) await leaveRoom();
@@ -2227,8 +2229,8 @@ function showRoomError(message) {
 async function startRoom() {
   const params = new URLSearchParams(location.search);
   const reload = performance.getEntriesByType('navigation')[0]?.type === 'reload';
-  const code = (new URLSearchParams(location.hash.slice(1)).get('room') || params.get('room') || (reload ? history.state?.room : null))?.replace(/\s/g, '');
-  if (!/^\d{6}$/.test(code || '')) {
+  const code = normalizeRoomCode(new URLSearchParams(location.hash.slice(1)).get('room') || params.get('room') || (reload ? history.state?.room : null));
+  if (!validRoomCode(code)) {
     if (isChatPage) location.replace(homeUrl());
     else if (params.has('room')) openJoinRoom();
     return;
@@ -2242,16 +2244,7 @@ async function startRoom() {
     if (!lanMode) {
       await loadCloud();
       history.replaceState({ room: code }, '', location.pathname);
-      const joined = await cloud.joinRoom(code, { showVerification(number) {
-        const notice = document.createElement('section');
-        notice.className = 'room-empty pairing-check';
-        notice.setAttribute('role', 'status');
-        notice.innerHTML = '<b>Check both screens</b><h2>' + escapeHtml(number) +
-          '</h2><p>Approve this number on the host device within one minute. Decline if the numbers differ.</p><a href="/">Cancel</a>';
-        chatView.hidden = true;
-        chatView.before(notice);
-        return () => { notice.remove(); chatView.hidden = false; };
-      } });
+      const joined = await cloud.joinRoom(code);
       const owner = joined?.room?.ownerId;
       const isOwner = owner ? owner === (await cloud.ensureAnonymousUser())?.uid : creator;
       openChat(code, { creator: isOwner });

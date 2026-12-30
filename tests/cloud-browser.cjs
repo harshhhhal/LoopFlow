@@ -43,17 +43,21 @@ async function device(browser) {
     await host.click('#create-room-confirm');
     const code = (await host.innerText('.room-code-digits')).replace(/\s/g,'');
     const session = db.doc('sessions/'+(await db.doc('invites/'+code).get()).get('sessionId'));
-    const prompt = host.waitForEvent('dialog');
-    await guest.goto(origin+'/chat#room='+code);
-    const dialog = await prompt;
-    const digits = await guest.innerText('section[role=status] h2');
-    assert(digits && dialog.message().includes(digits));
-    await dialog.accept();
+    assert.match(code,/^[A-HJ-NP-Z2-9]{6}$/);
+    await guest.goto(origin+'/chat#room='+code.toLowerCase());
     for (const page of [host,guest]) {
       await page.waitForSelector('#room-message:visible');
       await page.waitForFunction(()=>document.querySelector('#sidebar-device-count').textContent==='2 connected');
       assert.equal(page.url(),origin+'/chat');
     }
+    const third = await device(browser);
+    await third.goto(origin);
+    await third.click('[data-action=join]');
+    await third.fill('#join-code',code.toLowerCase());
+    await third.click('#connect-room');
+    await third.waitForSelector('#retry-room');
+    assert.match(await third.innerText('body'),/Room full/);
+    await third.close();
     await host.fill('#room-message','private string');
     await host.click('#send-msg-btn');
     await guest.waitForSelector('.message-bubble');
@@ -94,7 +98,7 @@ async function device(browser) {
     await host.waitForURL(origin+'/');
     assert.equal((await session.collection('entries').get()).size,0);
     assert.equal((await totals()).size,4);
-    console.log('Two encrypted browser sessions passed verification, reload, messaging, inline and chunked downloads, clear, close and reporting.');
+    console.log('Two encrypted browser sessions passed automatic joining, third-device rejection, reload, messaging, inline and chunked downloads, clear, close and reporting.');
   } catch (error) {
     for (const page of [guest,host]) console.error(page.url(),await page.locator('body').innerText({timeout:1500}).catch(()=>null));
     throw error;

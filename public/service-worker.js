@@ -1,5 +1,5 @@
-const CACHE_NAME = 'loopflow-shell-v7';
-const SHELL = ['/', '/index.html', '/chat.html', '/css/styles.css', '/css/styles.css?v=7', '/css/admin.css', '/js/app.js?v=7', '/js/cloud.js', '/js/admin.js', '/js/room.js', '/js/lan.js', '/js/storage.js', '/js/utils.js', '/js/firebase.js', '/js/crypto.js', '/js/purge.js', '/vendor/ui.js', '/vendor/fonts.css', '/vendor/firebase.js', '/manifest.json', '/assets/favicon.svg'];
+const CACHE_NAME = 'loopflow-shell-v8';
+const SHELL = ['/', '/index.html', '/chat.html', '/css/styles.css', '/css/styles.css?v=8', '/css/admin.css', '/js/app.js?v=8', '/js/cloud.js', '/js/admin.js', '/js/room.js', '/js/room-code.js', '/js/lan.js', '/js/storage.js', '/js/utils.js', '/js/firebase.js', '/js/crypto.js', '/js/purge.js', '/vendor/ui.js', '/vendor/fonts.css', '/vendor/firebase.js', '/manifest.json', '/assets/favicon.svg'];
 const DOWNLOAD_PREFIX = '/__loopflow-download__/';
 const pendingDownloads = new Map();
 

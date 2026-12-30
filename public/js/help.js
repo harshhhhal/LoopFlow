@@ -13,15 +13,29 @@ for (const tab of sectionTabs) {
   if (!section.querySelector('a, button, summary, input')) section.querySelector('h2').tabIndex = 0;
 }
 
+const main = document.querySelector('.help-shell main');
+let resize;
 function showSection(moveFocus = false) {
   const active = sectionTabs.find(tab => tab.hash === location.hash) || sectionTabs[0];
+  const animate = moveFocus && main.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const previousHeight = animate && main.getBoundingClientRect().height;
+  resize?.cancel();
   for (const tab of sectionTabs) {
     tab.setAttribute('aria-selected', String(tab === active));
     tab.tabIndex = tab === active ? 0 : -1;
     document.querySelector(tab.hash).hidden = tab !== active;
   }
+  if (animate) {
+    const height = main.getBoundingClientRect().height;
+    if (height !== previousHeight) {
+      resize = main.animate([
+        { height: previousHeight + 'px', overflow: 'clip' },
+        { height: height + 'px', overflow: 'clip' }
+      ], { duration: 180, easing: 'ease-out' });
+    }
+  }
   if (moveFocus) active.focus({ preventScroll: true });
-  window.scrollTo({ top: 0, behavior: 'instant' });
+  window.scrollTo({ top: 0, behavior: animate ? 'smooth' : 'instant' });
 }
 
 navigation.addEventListener('keydown', event => {

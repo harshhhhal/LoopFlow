@@ -12,8 +12,8 @@ const mockCloud = `
 const wait = () => new Promise(resolve => setTimeout(resolve, 250));
 export const firebaseReady = true, db = {}, ensureAnonymousUser = async () => ({uid:'me'});
 export const createRoom = async () => { await wait(); return {mode:'firebase'}; };
-export const makeRoomCode = () => '123456';
-export const joinRoom = async code => { await wait(); if (code === '999999') throw Error('Room missing'); };
+export const makeRoomCode = () => 'K7M4XR';
+export const joinRoom = async code => { await wait(); if (code === 'B99P99') throw Error('Room missing'); };
 export const deleteRoom = async () => {}, leaveRoomPresence = async () => {};
 export const forgetRoom = () => {};
 export const watchRoom = (code, cb) => {
@@ -117,7 +117,7 @@ async function testPhone(browser) {
   await page.tap('#modal-close');
   await page.tap('#theme-toggle');
   await page.setViewportSize({width:390,height:844});
-  await page.goto(origin+'/chat?room=123456&creator=1');
+  await page.goto(origin+'/chat?room=K7M4XR&creator=1');
   await page.waitForSelector('.room-empty');
   await page.evaluate(()=>{
     window.presence({status:'active',activeUsers:2,expiresAt:Date.now()+600000});
@@ -190,7 +190,7 @@ async function testBrowserToolbar(browser) {
     };
     Object.defineProperty(navigator,'clipboard',{value:{writeText:async text=>{window.copied=text;}}});
   });
-  await page.goto(origin+'/chat?room=123456');
+  await page.goto(origin+'/chat?room=K7M4XR');
   await page.waitForSelector('.room-empty');
   const names = ['Screenshot_20261229_230729_Brave.png','Screenshot_20261229_230812_Chrome.png','CN_Top_25_Questions.pdf'];
   const rows = names.map(fileName=>({...file,fileName}));
@@ -216,7 +216,7 @@ async function testBrowserToolbar(browser) {
     assert(copy.x+copy.width<=qr.x && qr.width>=88 && Math.abs(qr.height-qr.width)<1);
     if (width>=410) assert(await info.evaluate(el=>el.scrollHeight<=el.clientHeight));
     await page.tap('#copy-sidebar-code');
-    assert.equal(await page.evaluate(()=>window.copied),'123456');
+    assert.equal(await page.evaluate(()=>window.copied),'K7M4XR');
     await page.tap('.open-room-qr');
     await page.waitForSelector('#modal-qr-container canvas');
     assert(await page.locator('.room-modal').evaluate(el=>el.getBoundingClientRect().bottom<=visualViewport.height));
@@ -243,7 +243,7 @@ async function run(browser) {
   const key = k => page.keyboard.press(k);
   const visible = s => page.isVisible(s);
   const focus = () => page.evaluate(()=>document.activeElement.id);
-  const room = '/chat?room=123456&creator=1';
+  const room = '/chat?room=K7M4XR&creator=1';
   await go();
   await checkLandingContent(page);
   assert(await visible('#home-steps'));
@@ -263,12 +263,12 @@ async function run(browser) {
   await page.evaluate(()=>delete window.BarcodeDetector);
   await click('#scan-room-btn');
   assert(!await visible('#join-scanner'));
-  await page.fill('#join-code','999 999');
-  assert.equal(await page.inputValue('#join-code'),'999999');
+  await page.fill('#join-code','b99 p99');
+  assert.equal(await page.inputValue('#join-code'),'B99P99');
   await key('Enter');
   await wait();
   assert.equal(await page.locator('#connect-room span').count(),2);
-  await page.fill('#join-code','123456');
+  await page.fill('#join-code','K7M4XR');
   await key('Enter');
   await key('Escape');
   await wait();
@@ -280,7 +280,7 @@ async function run(browser) {
   await page.evaluate(()=>window.presence(null));
   assert(!await visible('#room-modal'));
   await click('[data-action=join]');
-  const lanLink = 'http://192.168.1.2:3847/chat?room=123456&mode=lan';
+  const lanLink = 'http://192.168.1.2:3847/chat?room=K7M4XR&mode=lan';
   await page.route(lanLink, route => route.fulfill({body:'Simulated LAN destination'}));
   await page.evaluate(link => {
     const video = document.querySelector('#join-qr-video');
@@ -406,7 +406,7 @@ async function run(browser) {
   await go('/chat');
   await page.waitForURL(origin+'/');
   assert.equal(page.url(),origin+'/');
-  await go('/chat?room=123456&mode=lan');
+  await go('/chat?room=K7M4XR&mode=lan');
   assert(await visible('#retry-room'));
   disconnect();
   await go();
@@ -437,6 +437,27 @@ async function run(browser) {
   assert(await visible('#privacy'));
   assert.equal(await page.getAttribute('#tab-privacy','aria-selected'),'true');
   assert.match(await page.innerText('#privacy'),/end-to-end encrypted/);
+  const panelPositions = () => page.evaluate(() => {
+    const panel = document.querySelector('[role=tabpanel]:not([hidden])');
+    return [document.querySelector('#tab-contact'), panel.querySelector('h2'), panel.children[1]]
+      .map((element, i) => {
+        const { x, y } = element.getBoundingClientRect();
+        return i === 2 ? [x] : [x, y];
+      });
+  });
+  for (const width of [390, 780, 1024, 1440]) {
+    await size(width, 760);
+    const privacy = await panelPositions();
+    await click('#tab-contact');
+    assert.deepEqual(await panelPositions(), privacy, 'Help panels should align at ' + width);
+    await click('#tab-privacy');
+  }
+  await size(390, 640);
+  await page.evaluate(() => window.scrollTo({top: 100, behavior: 'instant'}));
+  await click('#privacy .faq-contact');
+  await page.waitForFunction(() => scrollY === 0);
+  assert(await visible('#contact-form'));
+  await click('#tab-privacy');
   const views = [];
   await page.route('**/api/page-view', route => {
     views.push(route.request().postDataJSON());

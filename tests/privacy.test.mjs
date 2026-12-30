@@ -6,6 +6,7 @@ import { initializeApp as privilegedApp } from 'firebase-admin/app';
 import { getFirestore as privilegedDb } from 'firebase-admin/firestore';
 import { getFirestore, connectFirestoreEmulator, setLogLevel, doc, collection, setDoc, getDocFromServer,
   getDocsFromServer, updateDoc, deleteDoc, writeBatch, serverTimestamp, Bytes, terminate } from 'firebase/firestore';
+import { makeRoomCode, validRoomCode, normalizeRoomCode } from '../public/js/room-code.js';
 import { keyPair, pairDevices, seal, unseal } from '../public/js/crypto.js';
 import { cleanup, importUsage } from '../server/maintenance.mjs';
 import * as lite from 'firebase/firestore/lite';
@@ -15,17 +16,26 @@ const emulator = process.env.FIRESTORE_EMULATOR_HOST;
 const projectId = 'demo-loopflow';
 const uid = () => randomUUID().replaceAll('-', '').slice(0, 20);
 
-test('Matching verification, encryption and context binding', async () => {
+test('Six-character mixed room codes normalize grouped lowercase input', () => {
+  for (let i=0;i<1000;i++) {
+    const code=makeRoomCode();
+    assert.match(code,/^[A-HJ-NP-Z2-9]{6}$/);
+    assert(validRoomCode(code));
+  }
+  assert.equal(normalizeRoomCode('k7m 4xr'),'K7M4XR');
+  for (const code of ['123456','ABCDEF','K7M4XR22','K7M4X']) assert(!validRoomCode(code));
+});
+
+test('Automatic key agreement, encryption and context binding', async () => {
   const a = await keyPair(), b = await keyPair();
   const x = await pairDevices(a.privateKey, b.publicKey, 'room');
   const y = await pairDevices(b.privateKey, a.publicKey, 'room');
-  assert.equal(x.verification, y.verification);
   const bytes = crypto.getRandomValues(new Uint8Array(32));
-  const payload = await seal(x.key, 'file/1', bytes);
-  assert.deepEqual(await unseal(y.key, 'file/1', payload), bytes);
-  await assert.rejects(unseal(y.key, 'file/2', payload));
+  const payload = await seal(x, 'file/1', bytes);
+  assert.deepEqual(await unseal(y, 'file/1', payload), bytes);
+  await assert.rejects(unseal(y, 'file/2', payload));
   payload[15] ^= 1;
-  await assert.rejects(unseal(y.key, 'file/1', payload));
+  await assert.rejects(unseal(y, 'file/1', payload));
   assert.equal((await cron.fetch(new Request('http://localhost/api/cleanup'))).status, 401);
 });
 
@@ -44,7 +54,7 @@ test('Approvals, immutable reports, cleanup and historical import', {skip: !emul
   const ownerId = uid(), guestId = uid(), id = uid();
   const host = client(ownerId), guest = client(guestId), other = client(uid()), admin = client(uid(),true);
   const denied = task => assert.rejects(task, error => error.code === 'permission-denied');
-  const code = String(100000 + Math.floor(Math.random()*900000));
+  const code = makeRoomCode();
   const path = 'sessions/' + id;
   const expiresAt = new Date(Date.now()+600000);
   const session = doc(host,path);
@@ -62,6 +72,12 @@ test('Approvals, immutable reports, cleanup and historical import', {skip: !emul
   await denied(updateDoc(doc(other,path),{guestId:'other',activeUsers:2}));
   await denied(deleteDoc(doc(guest,path)));
   const request = {uid:guestId,publicKey:'b'.repeat(88),sentAt:serverTimestamp(),wrapped:null};
+  await denied(setDoc(doc(guest,pairing),request));
+  await denied(getDocFromServer(doc(guest,'invites',code)));
+  const attempt = doc(guest,'joinLimits',guestId);
+  await setDoc(attempt,{code,checkedAt:serverTimestamp()});
+  assert((await getDocFromServer(doc(guest,'invites',code))).exists());
+  await denied(setDoc(attempt,{code:makeRoomCode(),checkedAt:serverTimestamp()}));
   await setDoc(doc(guest,pairing),request);
   await denied(getDocFromServer(doc(admin,pairing)));
   await denied(updateDoc(session,{guestId,activeUsers:2}));

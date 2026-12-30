@@ -32,16 +32,33 @@ service cloud.firestore {
     function host(id) {
       return signedIn() && session(id).ownerId == request.auth.uid;
     }
+    function validCode(code) {
+      return code.matches('[A-HJ-NP-Z2-9]{6}') && code.matches('.*[A-Z].*') && code.matches('.*[2-9].*');
+    }
+    // A failed guess still consumes the lookup. Reading a different invitation
+    // or submitting a pairing by session ID alone cannot bypass the cooldown.
+    match /joinLimits/{uid} {
+      allow create, update: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['code','checkedAt'])
+        && validCode(request.resource.data.code)
+        && request.resource.data.checkedAt == request.time
+        && (resource == null || resource.data.checkedAt + duration.value(3, 's') <= request.time);
+      allow list, delete: if isAdmin() && resource.data.checkedAt + duration.value(1,'d') <= request.time;
+    }
+    function recentCode() {
+      let lookup = get(/databases/$(database)/documents/joinLimits/$(request.auth.uid)).data;
+      return lookup.checkedAt + duration.value(30, 's') > request.time ? lookup.code : '';
+    }
     function validInvite(code, d) {
       let s = getAfter(/databases/$(database)/documents/sessions/$(d.sessionId)).data;
-      return signedIn() && code.matches('[0-9]{6}')
+      return signedIn() && validCode(code)
         && d.keys().hasOnly(['sessionId', 'publicKey', 'expiresAt'])
         && d.publicKey is string && d.publicKey.size() == 88
         && s.createdAt == request.time && s.ownerId == request.auth.uid && s.expiresAt == d.expiresAt;
     }
     match /invites/{code} {
       allow list: if isAdmin() && resource.data.expiresAt <= request.time;
-      allow get: if signedIn() && resource.data.expiresAt > request.time && active(session(resource.data.sessionId));
+      allow get: if signedIn() && recentCode() == code && resource.data.expiresAt > request.time && active(session(resource.data.sessionId));
       allow create: if validInvite(code, request.resource.data);
       allow update: if resource.data.expiresAt <= request.time && validInvite(code, request.resource.data);
       allow delete: if host(resource.data.sessionId) || (isAdmin() && resource.data.expiresAt <= request.time);
@@ -50,7 +67,7 @@ service cloud.firestore {
       allow read: if isAdmin() && resource.data.expiresAt <= request.time;
       allow delete: if isAdmin() && !active(session(id));
       allow create: if signedIn() && request.resource.data.keys().hasOnly(['code','expiresAt'])
-        && request.resource.data.code.matches('[0-9]{6}')
+        && validCode(request.resource.data.code)
         && getAfter(/databases/$(database)/documents/invites/$(request.resource.data.code)).data.sessionId == id
         && getAfter(/databases/$(database)/documents/sessions/$(id)).data.ownerId == request.auth.uid
         && getAfter(/databases/$(database)/documents/sessions/$(id)).data.expiresAt == request.resource.data.expiresAt;
@@ -75,7 +92,9 @@ service cloud.firestore {
     match /pairings/{id} {
       function validRequest(d) {
         let s = session(id);
+        let code = recentCode();
         return signedIn() && active(s) && s.guestId == null && s.ownerId != request.auth.uid
+          && validCode(code) && get(/databases/$(database)/documents/invites/$(code)).data.sessionId == id
           && d.keys().hasOnly(['uid','publicKey','sentAt','wrapped'])
           && d.uid == request.auth.uid && d.sentAt == request.time && d.wrapped == null
           && d.publicKey is string && d.publicKey.size() == 88;

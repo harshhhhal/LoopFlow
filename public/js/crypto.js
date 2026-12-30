@@ -1,4 +1,4 @@
-// Room secrets never go into Firestore or a URL. The six digits only locate an invitation.
+// Room secrets never go into Firestore or a URL. The code locates an invitation.
 const encoder = new TextEncoder();
 const curve = { name: 'ECDH', namedCurve: 'P-256' };
 export const encode = bytes => btoa(String.fromCharCode(...new Uint8Array(bytes)));
@@ -24,10 +24,7 @@ export async function pairDevices(privateKey, peer, sessionId) {
   const derive = info => crypto.subtle.deriveBits({
     name: 'HKDF', hash: 'SHA-256', salt: encoder.encode(sessionId), info: encoder.encode(info)
   }, root, 256);
-  const key = await contentKey(await derive('LoopFlow pairing v1'));
-  const check = new DataView(await derive('LoopFlow verification v1')).getUint32(0);
-  const digits = String(check % 100000000).padStart(8, '0');
-  return { key, verification: digits.slice(0, 4) + ' ' + digits.slice(4) };
+  return contentKey(await derive('LoopFlow pairing v1'));
 }
 
 export async function seal(key, context, bytes) {
