@@ -59,22 +59,74 @@ async function readEntry(room, snap) {
   return { ...record, id: snap.id, senderId, createdAt };
 }
 
-export function watchEntries(code, messages, files, onError) {
+export function watchEntries(code, messages, files, onError, onSync = () => {}) {
   const room = activeRoom(code);
-  const cache = new Map();
-  let version = 0;
-  const stop = onSnapshot(query(collection(room.ref, 'entries'), orderBy('createdAt')), async snap => {
-    const latest = ++version;
-    for (const change of snap.docChanges()) {
-      if (change.type === 'removed') cache.delete(change.doc.id);
-      else cache.set(change.doc.id, readEntry(room, change.doc).catch(error => { onError(error); return null; }));
+  const entries = query(collection(room.ref, 'entries'), orderBy('createdAt'));
+  let stop, retry, hiddenAt;
+  let attempts = 0;
+  let closed = false;
+  function listen() {
+    if (closed) return;
+    clearTimeout(retry);
+    stop?.();
+    const cache = new Map();
+    let version = 0;
+    const unsubscribe = onSnapshot(entries, { includeMetadataChanges: true }, async snap => {
+      if (stop !== unsubscribe) return;
+      if (!snap.metadata.fromCache) {
+        attempts = 0;
+        onSync(true);
+      } else if (version) onSync(false);
+      const changes = snap.docChanges();
+      if (version && !changes.length) return;
+      const latest = ++version;
+      for (const change of changes) {
+        if (change.type === 'removed') cache.delete(change.doc.id);
+        else cache.set(change.doc.id, readEntry(room, change.doc).catch(error => {
+          if (stop === unsubscribe) onError(error);
+          return null;
+        }));
+      }
+      const rows = (await Promise.all(snap.docs.map(item => cache.get(item.id)))).filter(Boolean);
+      if (stop !== unsubscribe || latest !== version) return;
+      files(rows.filter(item => item.type === 'file').reverse());
+      messages(rows);
+    }, error => {
+      if (stop !== unsubscribe) return;
+      stop = null;
+      // Firestore ends the subscription after calling its error handler.
+      if (!['unavailable','cancelled','unknown','internal','aborted','deadline-exceeded'].includes(error.code)) {
+        close();
+        onError(error);
+        return;
+      }
+      onSync(false);
+      retry = setTimeout(listen, Math.min(30000, 1000 * 2 ** attempts++));
+    });
+    stop = unsubscribe;
+  }
+  function offline() { onSync(false); }
+  function visibilityChanged() {
+    if (document.hidden) hiddenAt = Date.now();
+    else {
+      if (hiddenAt && Date.now() - hiddenAt >= 15000) listen();
+      hiddenAt = null;
     }
-    const rows = (await Promise.all(snap.docs.map(item => cache.get(item.id)))).filter(Boolean);
-    if (latest !== version) return;
-    files(rows.filter(item => item.type === 'file').reverse());
-    messages(rows);
-  }, onError);
-  return () => { ++version; cache.clear(); stop(); };
+  }
+  function close() {
+    closed = true;
+    clearTimeout(retry);
+    stop?.();
+    stop = null;
+    window.removeEventListener('online', listen);
+    window.removeEventListener('offline', offline);
+    document.removeEventListener('visibilitychange', visibilityChanged);
+  }
+  window.addEventListener('online', listen);
+  window.addEventListener('offline', offline);
+  document.addEventListener('visibilitychange', visibilityChanged);
+  listen();
+  return close;
 }
 
 function inlineFile(file) {

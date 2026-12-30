@@ -20,6 +20,20 @@ async function device(browser) {
     const url = new URL(route.request().url());
     if (url.origin === origin && /^\/(google\.firestore\.|v1\/)/.test(url.pathname)) return route.continue();
     if (url.origin !== origin) return route.abort();
+    if (url.pathname === '/vendor/firebase.js' && !url.search) {
+      return route.fulfill({contentType:'application/javascript',body:`
+        export * from './firebase.js?real';
+        import {onSnapshot as listen} from './firebase.js?real';
+        export function onSnapshot(ref, ...args) {
+          const stop = listen(ref, ...args);
+          if (ref.type === 'query') window.dropEntryListener = () => {
+            stop();
+            args.at(-1)(Object.assign(new Error('Stream interrupted'), {code:'unavailable'}));
+          };
+          return stop;
+        }
+      `});
+    }
     if (url.pathname === '/js/firebase.js') {
       return route.fulfill({contentType:'application/javascript',body:`
         import { initializeApp, getFirestore, connectFirestoreEmulator } from '../vendor/firebase.js';
@@ -62,6 +76,23 @@ async function device(browser) {
     await host.click('#send-msg-btn');
     await guest.waitForSelector('.message-bubble');
     assert.equal(await guest.innerText('.message-bubble p'),'private string');
+    await guest.fill('#room-message','guest reply');
+    await guest.click('#send-msg-btn');
+    await host.getByText('guest reply',{exact:true}).waitFor();
+    await guest.evaluate(() => window.dropEntryListener());
+    assert.match(await guest.innerText('#chat-devices-count'), /Reconnecting/);
+    await host.fill('#room-message','after interruption');
+    await host.click('#send-msg-btn');
+    await guest.getByText('after interruption',{exact:true}).waitFor({timeout:5000});
+    await guest.waitForFunction(()=>document.querySelector('#sidebar-device-count').textContent==='2 connected');
+    assert.equal(await guest.locator('.message-bubble').count(),3);
+    await guest.context().setOffline(true);
+    await host.fill('#room-message','while away');
+    await host.click('#send-msg-btn');
+    await host.waitForFunction(() => !document.querySelector('#send-msg-btn').disabled);
+    await guest.context().setOffline(false);
+    await guest.getByText('while away',{exact:true}).waitFor();
+    assert.equal(await guest.locator('.message-bubble').count(),4);
     await guest.reload();
     await guest.waitForSelector('.message-bubble');
     for (const bytes of [16,600000]) {
@@ -75,19 +106,19 @@ async function device(browser) {
       await guest.waitForSelector('.upload-bubble-cancel',{state:'detached'});
     }
     const entries = await session.collection('entries').get();
-    assert.equal(entries.size,3);
+    assert.equal(entries.size,6);
     for (const item of entries.docs) {
       assert(item.get('payload') instanceof Buffer);
       assert(!JSON.stringify(item.data()).includes('private'));
     }
     const totals = () => db.collection('usageEvents').where('sessionId','==',session.id).get();
-    assert.equal((await totals()).size,3);
+    assert.equal((await totals()).size,6);
     await host.click('#clear-room-btn');
     await host.click('#modal-confirm-action');
     await guest.waitForSelector('.room-empty');
     await host.waitForFunction(()=>document.querySelector('#toast').textContent.includes('content cleared'));
     for (const name of ['entries','parts']) assert.equal((await session.collection(name).get()).size,0);
-    assert.equal((await totals()).size,3);
+    assert.equal((await totals()).size,6);
     await host.fill('#room-message','disposable close test');
     await host.click('#send-msg-btn');
     await guest.waitForSelector('.message-bubble');
@@ -97,8 +128,8 @@ async function device(browser) {
     assert.equal(await guest.evaluate(()=>sessionStorage.getItem('loopflow_private_room')),null);
     await host.waitForURL(origin+'/');
     assert.equal((await session.collection('entries').get()).size,0);
-    assert.equal((await totals()).size,4);
-    console.log('Two encrypted browser sessions passed automatic joining, third-device rejection, reload, messaging, inline and chunked downloads, clear, close and reporting.');
+    assert.equal((await totals()).size,7);
+    console.log('Two encrypted browser sessions passed joining, third-device rejection, two-way chat, interrupted listener and network recovery, reload, downloads, clear, close and reporting.');
   } catch (error) {
     for (const page of [guest,host]) console.error(page.url(),await page.locator('body').innerText({timeout:1500}).catch(()=>null));
     throw error;

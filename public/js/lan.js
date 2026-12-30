@@ -94,11 +94,12 @@ export function uploadLocalFile(roomId, file, senderId, senderName, onProgress =
   });
 }
 
-export function watchLocalRoom(roomId, onUpdate, onError, onClear) {
+export function watchLocalRoom(roomId, onUpdate, onError, onClear, onSync) {
   const stream = new EventSource(`${lanOrigin}/api/rooms/${roomId}/events`);
   stream.addEventListener('room', event => onUpdate(JSON.parse(event.data)));
   stream.addEventListener('expired', event => onUpdate(JSON.parse(event.data)));
   stream.addEventListener('clear', event => onClear?.(JSON.parse(event.data)));
-  stream.onerror = () => onError?.(new Error('Room connection lost.'));
+  stream.onopen = () => onSync?.(true);
+  stream.onerror = () => onError(stream.readyState === EventSource.CONNECTING);
   return () => stream.close();
 }

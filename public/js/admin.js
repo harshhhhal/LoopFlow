@@ -47,7 +47,12 @@ let roomDisplayCount = pageSize;
 let roomSlice = null;
 let expiryTimer;
 
+let panelResize;
 function setAdminTab(tab) {
+  const animate = !dashboard.hidden && tab.getAttribute('aria-selected') !== 'true' &&
+    dashboard.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const previousHeight = animate && dashboard.getBoundingClientRect().height;
+  panelResize?.cancel();
   for (const button of tabs) {
     const selected = button === tab;
     button.setAttribute('aria-selected', String(selected));
@@ -58,6 +63,15 @@ function setAdminTab(tab) {
   $('#report-controls').hidden = inbox;
   if (inbox) openInbox(firestoreDb, adminAuth.currentUser, showAccessDenied);
   else $('#report-title').innerHTML = tab.dataset.adminTab === 'rooms' ? 'Room <em>logs</em>' : 'Usage <em>overview</em>';
+  if (animate) {
+    const height = dashboard.getBoundingClientRect().height;
+    if (height !== previousHeight) {
+      panelResize = dashboard.animate([
+        { height: previousHeight + 'px', overflow: 'clip' },
+        { height: height + 'px', overflow: 'clip' }
+      ], { duration: 180, easing: 'ease-out' });
+    }
+  }
 }
 
 tabs.forEach((tab, index) => {

@@ -1,4 +1,5 @@
 /* Use the same typography, surfaces and theme as the home page. */
+html:has(.admin-page) { scrollbar-gutter: stable; }
 .admin-page {
   --signal: #d97706;
   --rooms: #53877a;
@@ -188,7 +189,12 @@
   gap: 12px;
 }
 .report-heading { margin-bottom: 24px; }
-#report-freshness { min-height: 16px; margin-top: 3px; color: var(--secondary); font-size: 11px; }
+#report-freshness, #inbox-status { min-height: 16px; margin-top: 3px; color: var(--secondary); font-size: 11px; }
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes admin-panel-in { from { opacity: .35; } to { opacity: 1; } }
+  [data-admin-panel]:not([hidden]) { animation: admin-panel-in .18s ease-out; }
+  .admin-tabs button { transition: color .16s ease; }
+}
 .periods, .calendar summary, #admin-refresh, .room-search, .room-tools select,
 .manage-actions button, .calendar input, #admin-load-more {
   border-radius: 10px;
@@ -461,7 +467,7 @@
 .manage-actions button:hover:not(:disabled) { border-color: currentColor; }
 
 /* Contact inbox */
-#inbox-status, .inbox-item time, .inbox-feedback { font-size: 13px; color: var(--secondary); }
+.inbox-item time, .inbox-feedback { font-size: 13px; color: var(--secondary); }
 #inbox-requests { display: grid; gap: 12px; }
 .inbox-item { padding: 0; overflow-wrap: anywhere; }
 .inbox-item summary {

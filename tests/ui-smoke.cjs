@@ -560,6 +560,19 @@ async function run(browser) {
   await page.waitForSelector('#contact-success');
   assert.match(await page.innerText('#contact-success'),/reader@example.org/);
   await go('/admin');
+  for (const width of [320, 390, 780, 1024, 1440]) {
+    await size(width, 760);
+    const positions = () => page.evaluate(() => ['#tab-inbox','#admin-dashboard h1'].map(selector => {
+      const {x,y} = [...document.querySelectorAll(selector)].find(el => el.offsetHeight).getBoundingClientRect();
+      return [x,y];
+    }));
+    await click('#tab-overview');
+    const overview = await positions();
+    for (const tab of ['rooms','inbox']) {
+      await click('#tab-' + tab);
+      assert.deepEqual(await positions(),overview,'Admin heading and tabs should stay aligned at ' + width);
+    }
+  }
   await click('#tab-rooms');
   await click('[data-action=select]');
   assert.equal(await page.innerText('#room-messages'),'1');
@@ -648,6 +661,12 @@ async function testLan(browser) {
     await host.click('#send-msg-btn');
     await guest.waitForSelector('.message-bubble');
     assert.equal(await guest.innerText('.message-bubble p'),'First message');
+    server.closeAllConnections();
+    await guest.waitForFunction(()=>document.querySelector('#chat-devices-count')?.textContent.includes('Reconnecting'));
+    await host.fill('#room-message','During LAN reconnect');
+    await host.click('#send-msg-btn');
+    await guest.getByText('During LAN reconnect',{exact:true}).waitFor({timeout:10000});
+    await guest.waitForFunction(()=>document.querySelector('#sidebar-device-count').textContent==='2 connected');
     await host.reload();
     await host.waitForSelector('.room-message-own');
     assert.deepEqual(await host.evaluate(async () => {

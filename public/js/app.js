@@ -1337,7 +1337,20 @@ function openChat(code, { creator = false, mode = lanMode ? 'lan' : 'firebase' }
     }
   }, 1000);
 
+  let deviceCount = 1;
+  let connected = true;
+  function updateSync(ready) {
+    if (connected === ready || currentRoomCode !== code) return;
+    connected = ready;
+    updateDeviceCount(deviceCount);
+  }
   function updateDeviceCount(count = 1) {
+    deviceCount = count;
+    if (!connected) {
+      document.querySelector('#chat-devices-count').textContent = 'Reconnecting…';
+      document.querySelector('#sidebar-device-count').textContent = 'Reconnecting…';
+      return;
+    }
     document.querySelector('#chat-devices-count').textContent = count + (count === 1 ? ' device connected' : ' devices connected');
     document.querySelector('#sidebar-device-count').textContent = count + ' connected';
   }
@@ -1357,12 +1370,13 @@ function openChat(code, { creator = false, mode = lanMode ? 'lan' : 'firebase' }
     joinLocalRoom(code, !isRoomHost).then(room => {
       updateLocalRoom(room);
       if (currentRoomCode !== code) return;
-      stopLocalRoom = watchLocalRoom(code, updateLocalRoom, () => {
+      stopLocalRoom = watchLocalRoom(code, updateLocalRoom, retrying => {
+        if (retrying) return updateSync(false);
         if (currentRoomCode === code) showRoomError('Lost the connection to this room. Check your network and try again.');
       }, () => {
         pendingCancellations.clear();
         if (!isRoomHost) showToast('Host cleared the room');
-      });
+      }, updateSync);
     }).catch(error => {
       if (currentRoomCode === code) showRoomError(roomErrorMessage(error, 'Could not reach this room. Check your Wi-Fi and try again.'));
     });
@@ -1372,7 +1386,7 @@ function openChat(code, { creator = false, mode = lanMode ? 'lan' : 'firebase' }
       if (!user) throw new Error('Could not sign in. Reload to try again.');
       window.loopFlowUserId = user.uid;
       stopMessages = cloud.watchEntries(code, renderMessages, renderFiles,
-        error => handleRoomListenerError(error, code));
+        error => handleRoomListenerError(error, code), updateSync);
       let clearing = false;
       stopRoomPresence = cloud.watchRoom(code, room => {
         if (!room) {
