@@ -269,6 +269,15 @@
       <button type="button" class="danger" data-manage="delete">Delete retained data</button>
     </div>
   </dialog>
+  <dialog id="admin-access-denied" aria-labelledby="admin-access-title">
+    <div class="access-denied-content">
+      <i data-lucide="shield-alert" aria-hidden="true"></i>
+      <p class="access-denied-eyebrow">Nice try, though</p>
+      <h2 id="admin-access-title">Bro, you can’t peek in here.</h2>
+      <p>This page is for Harshal and the admin crew. You’re not on the list.</p>
+      <a class="primary" href="/">Back home</a>
+    </div>
+  </dialog>
   <script type="module">
     import('./js/admin.js').catch(() => {
       document.querySelector('#admin-status').textContent = 'Could not load sign-in. Check your connection and reload.';

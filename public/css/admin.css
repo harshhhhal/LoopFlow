@@ -142,6 +142,34 @@
 .primary:hover:not(:disabled) { opacity: .9; }
 #google-signin { width: min(100%, 278px); margin: auto; min-height: 48px; justify-content: space-between; }
 
+#admin-access-denied {
+  width: min(440px, calc(100% - 32px));
+  padding: clamp(24px, 5vw, 36px);
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+  text-align: center;
+}
+#admin-access-denied::backdrop {
+  background: rgba(15, 23, 42, .55);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+.access-denied-content { display: grid; justify-items: center; gap: 12px; }
+.access-denied-content > svg { width: 30px; height: 30px; color: var(--signal); }
+.access-denied-content h2 { font-size: clamp(19px, 5vw, 23px); }
+.access-denied-content > p:not(.access-denied-eyebrow) { color: var(--secondary); line-height: 1.6; }
+.access-denied-eyebrow {
+  color: var(--signal);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+.access-denied-content .primary { margin-top: 8px; text-decoration: none; }
+
 /* Report navigation and date controls */
 #admin-dashboard { padding: 30px 0 48px; }
 .report-heading, .panel-heading, .room-footer {

@@ -105,7 +105,7 @@ export function resetInbox() {
   more.onclick = null;
 }
 
-export function openInbox(db, user) {
+export function openInbox(db, user, onAccessDenied) {
   if (unsubscribe || !user) return;
   let count = pageSize;
   function listen() {
@@ -143,6 +143,10 @@ export function openInbox(db, user) {
     }, error => {
       if (current !== session) return;
       resetInbox();
+      if (error.code === 'permission-denied' && onAccessDenied) {
+        onAccessDenied();
+        return;
+      }
       status.textContent = error.code === 'permission-denied'
         ? 'Use an authorized Google account to read messages.' : 'Could not load messages.';
       more.textContent = 'Try again';

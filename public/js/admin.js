@@ -11,6 +11,7 @@ const signInPanel = $('#admin-signin');
 const statusMessage = $('#admin-status');
 const signInButton = $('#google-signin');
 const dashboard = $('#admin-dashboard');
+const accessDeniedDialog = $('#admin-access-denied');
 const errorMessage = $('#admin-error');
 const rangeLabel = $('#admin-range');
 const periodButtons = [...document.querySelectorAll('[data-period]')];
@@ -52,7 +53,7 @@ function setAdminTab(tab) {
   }
   const inbox = tab.dataset.adminTab === 'inbox';
   $('#report-controls').hidden = inbox;
-  if (inbox) openInbox(firestoreDb, adminAuth.currentUser);
+  if (inbox) openInbox(firestoreDb, adminAuth.currentUser, showAccessDenied);
   else $('#report-title').innerHTML = tab.dataset.adminTab === 'rooms' ? 'Room <em>logs</em>' : 'Usage <em>overview</em>';
 }
 
@@ -82,6 +83,17 @@ for (const popup of [calendar, account]) {
 function showError(message) {
   errorMessage.textContent = message;
   errorMessage.hidden = false;
+}
+
+function showAccessDenied() {
+  ++requestNumber;
+  resetInbox();
+  resetReport();
+  dashboard.hidden = account.hidden = $('#admin-tabs').hidden = true;
+  dashboard.removeAttribute('aria-busy');
+  $('#rooms').inert = false;
+  refreshButton.disabled = false;
+  if (!accessDeniedDialog.open) accessDeniedDialog.showModal();
 }
 
 function formatDate(value) {
@@ -434,8 +446,8 @@ async function refreshMetrics() {
   } catch (error) {
     if (thisRequest !== requestNumber) return;
     resetReport();
-    showError(error.code === 'permission-denied' ? 'Use an authorized Google account to view this dashboard.'
-      : error.message || 'Unable to load activity. Try refreshing.');
+    if (error.code === 'permission-denied') showAccessDenied();
+    else showError(error.message || 'Unable to load activity. Try refreshing.');
   } finally {
     if (thisRequest === requestNumber) {
       dashboard.removeAttribute('aria-busy');
@@ -524,8 +536,11 @@ $('#google-signout').addEventListener('click', async () => {
   catch { showError('Sign out failed. Please try again.'); }
 });
 
+accessDeniedDialog.addEventListener('cancel', event => event.preventDefault());
+
 function handleSession(user) {
   ++requestNumber;
+  accessDeniedDialog.close();
   resetInbox();
   account.open = calendar.open = false;
   resetReport();
