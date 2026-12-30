@@ -16,6 +16,8 @@ const errorMessage = $('#admin-error');
 const rangeLabel = $('#admin-range');
 const periodButtons = [...document.querySelectorAll('[data-period]')];
 const metricFields = ['users', 'filesTransferred', 'messagesExchanged', 'roomsCreated'];
+// Mirror the Firestore admin allowlist for immediate UI feedback; Firestore rules enforce access.
+const adminEmails = new Set(['harshal6805@gmail.com', 'neonone739@gmail.com']);
 const periodDays = { today: 1, week: 7, month: 30, year: 365 };
 const tabs = [...document.querySelectorAll('[data-admin-tab]')];
 const calendar = $('#admin-calendar');
@@ -94,6 +96,12 @@ function showAccessDenied() {
   $('#rooms').inert = false;
   refreshButton.disabled = false;
   if (!accessDeniedDialog.open) accessDeniedDialog.showModal();
+}
+
+function isAdminAccount(user) {
+  return user.emailVerified
+    && user.providerData.some(provider => provider.providerId === 'google.com')
+    && adminEmails.has(user.email?.toLowerCase());
 }
 
 function formatDate(value) {
@@ -549,11 +557,13 @@ function handleSession(user) {
   $('#admin-feedback').hidden = errorMessage.hidden = true;
   $('#admin-email').textContent = user?.email || '';
   $('#admin-avatar').textContent = user ? (user.displayName || user.email || 'A')[0].toUpperCase() : '';
-  dashboard.hidden = account.hidden = $('#admin-tabs').hidden = !user;
+  const canViewAdmin = user && isAdminAccount(user);
+  dashboard.hidden = account.hidden = $('#admin-tabs').hidden = !canViewAdmin;
   signInPanel.hidden = !!user;
   signInButton.disabled = false;
   statusMessage.textContent = signInHint;
-  if (user) refreshMetrics();
+  if (canViewAdmin) refreshMetrics();
+  else if (user) showAccessDenied();
 }
 
 if (firebaseReady) {

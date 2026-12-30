@@ -158,7 +158,15 @@
   -webkit-backdrop-filter: blur(6px);
 }
 .access-denied-content { display: grid; justify-items: center; gap: 12px; }
-.access-denied-content > svg { width: 30px; height: 30px; color: var(--signal); }
+.admin-page .access-denied-content > svg {
+  box-sizing: border-box;
+  width: 52px;
+  height: 52px;
+  padding: 13px;
+  color: var(--signal);
+  background: color-mix(in srgb, var(--signal) 12%, var(--surface));
+  border-radius: 50%;
+}
 .access-denied-content h2 { font-size: clamp(19px, 5vw, 23px); }
 .access-denied-content > p:not(.access-denied-eyebrow) { color: var(--secondary); line-height: 1.6; }
 .access-denied-eyebrow {
@@ -169,6 +177,7 @@
   text-transform: uppercase;
 }
 .access-denied-content .primary { margin-top: 8px; text-decoration: none; }
+.access-denied-content .primary svg { width: 15px; height: 15px; }
 
 /* Report navigation and date controls */
 #admin-dashboard { padding: 30px 0 48px; }
