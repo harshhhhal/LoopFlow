@@ -428,7 +428,30 @@ async function run(browser) {
   assert(await visible('#features'));
   await click('#tab-faq');
   await click('summary');
-  assert(await visible('details[open]'));
+  assert(await visible('#faq details[open]'));
+  await page.focus('#tab-faq');
+  await key('ArrowRight');
+  assert.equal(await focus(), 'tab-privacy');
+  assert.equal(new URL(page.url()).hash, '#privacy');
+  await page.reload();
+  assert(await visible('#privacy'));
+  assert.equal(await page.getAttribute('#tab-privacy','aria-selected'),'true');
+  assert.match(await page.innerText('#privacy'),/not end-to-end encrypted/);
+  await click('#privacy details:nth-child(3) summary');
+  await page.waitForSelector('#privacy details:nth-child(3)[open] p');
+  await page.evaluate(()=>window.scrollTo({top:0,behavior:'instant'}));
+  for (const [width,height] of [[320,568],[390,844],[481,800],[761,760],[1440,900]]) {
+    await size(width,height);
+    assert(await page.evaluate(()=>{
+      const tabs = [...document.querySelectorAll('.help-tabs a')];
+      return scrollY===0 && document.documentElement.scrollWidth<=innerWidth && tabs.length===6 &&
+        tabs.every(tab=>{
+          const box = tab.getBoundingClientRect();
+          return box.left>=0 && box.right<=innerWidth && box.height>=44 && tab.scrollWidth<=tab.clientWidth;
+        });
+    }), 'Privacy and all six tabs must fit at '+width);
+  }
+  await click('#tab-faq');
   await click('.faq-contact');
   assert(await visible('#contact-form'));
   await page.goBack();
@@ -452,6 +475,10 @@ async function run(browser) {
   await click('#contact-form button');
   assert(await page.locator('#contact-form textarea:invalid').count());
   await page.fill('#contact-form textarea','  <b>Unexpected behavior</b>  ');
+  await click('#contact-hint a');
+  assert(await visible('#privacy'));
+  await click('#privacy .faq-contact');
+  assert.match(await page.inputValue('#contact-form textarea'),/Unexpected/);
   await click('#tab-features');
   await click('#tab-contact');
   await click('#contact-form button');

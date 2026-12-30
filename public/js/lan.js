@@ -97,6 +97,6 @@ export function watchLocalRoom(roomId, onUpdate, onError, onClear) {
   stream.addEventListener('room', event => onUpdate(JSON.parse(event.data)));
   stream.addEventListener('expired', event => onUpdate(JSON.parse(event.data)));
   stream.addEventListener('clear', event => onClear?.(JSON.parse(event.data)));
-  stream.onerror = () => onError?.(new Error('Local room connection lost.'));
+  stream.onerror = () => onError?.(new Error('Room connection lost.'));
   return () => stream.close();
 }

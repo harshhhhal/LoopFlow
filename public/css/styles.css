@@ -5307,6 +5307,14 @@ body.simple-home .simple-home-actions .simple-join-button:hover > svg {
   #contact-form textarea { height: 120px; }
   #contact-form button { width: 100%; justify-content: center; }
 }
+@media (max-width: 480px) {
+  .help-shell .simple-home-header { min-height: 150px; }
+  .help-shell main > section { scroll-margin-top: 160px; }
+  .help-tabs { display: grid; grid-template-columns: repeat(3, 1fr); height: 92px; }
+  .help-tabs a { justify-content: center; font-size: clamp(12px, 3.5vw, 14px); }
+  .help-tabs [aria-selected="true"] { background: var(--surface-2); border-radius: 8px 8px 0 0; }
+  .help-tabs [aria-selected="true"]::after { bottom: 0; }
+}
 .help-hero {
   display: grid;
   grid-template-columns: minmax(0, 46%) minmax(0, 1fr);
@@ -5560,6 +5568,16 @@ body.simple-home .simple-home-actions .simple-join-button:hover > svg {
 }
 .help-faq details[open] summary::after { transform: rotate(45deg); }
 .help-faq details p { padding: 0 30px 22px 0; }
+.help-faq details p + p { margin-top: -10px; }
+.help-faq p a, #contact-hint a { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+.help-privacy { align-items: start; }
+.help-privacy > div:first-child p { max-width: 38ch; margin-top: 16px; }
+.help-privacy > div:first-child strong { color: var(--ink); }
+@media (max-width: 800px) {
+  .help-shell .help-privacy { gap: 8px; padding-block: 28px; }
+  .help-privacy > div:first-child p { max-width: none; margin-top: 12px; }
+  .help-privacy details p { padding-right: 0; }
+}
 .help-shell .simple-home-footer { font-size: 12px; min-height: 72px; }
 
 @media (max-width: 800px) {

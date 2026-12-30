@@ -1147,7 +1147,7 @@ async function openCreateRoom(event) {
     window.lucide?.createIcons();
   };
 
-  renderCreateRoomState('duration-selection', `<div class="room-create-start-screen"><div class="room-create-start-heading"><div class="eyebrow">CREATE A ROOM</div><h2 class="modal-title" id="modal-title">Choose how long it stays open.</h2><p class="modal-copy">Room and files are deleted when time ends.</p></div><div class="room-create-start-controls"><span class="room-setting-label">Room duration</span><div class="room-duration-chips" role="group" aria-label="Room duration"><button type="button" data-duration="10" aria-pressed="false">10 minutes</button><button type="button" class="is-selected" data-duration="30" aria-pressed="true">30 minutes</button><button type="button" data-duration="60" aria-pressed="false">1 hour</button><button type="button" data-duration="120" aria-pressed="false">2 hours</button></div><div class="modal-actions"><button class="button button-primary" id="create-room-confirm" type="button"><i data-lucide="plus"></i><span>Create room</span></button></div></div></div>`);
+  renderCreateRoomState('duration-selection', `<div class="room-create-start-screen"><div class="room-create-start-heading"><div class="eyebrow">CREATE A ROOM</div><h2 class="modal-title" id="modal-title">Choose how long it stays open.</h2><p class="modal-copy">Save your files before the room closes. Stored copies may remain.</p></div><div class="room-create-start-controls"><span class="room-setting-label">Room duration</span><div class="room-duration-chips" role="group" aria-label="Room duration"><button type="button" data-duration="10" aria-pressed="false">10 minutes</button><button type="button" class="is-selected" data-duration="30" aria-pressed="true">30 minutes</button><button type="button" data-duration="60" aria-pressed="false">1 hour</button><button type="button" data-duration="120" aria-pressed="false">2 hours</button></div><div class="modal-actions"><button class="button button-primary" id="create-room-confirm" type="button"><i data-lucide="plus"></i><span>Create room</span></button></div></div></div>`);
   modal?.querySelector('.room-modal')?.classList.add('room-create-flow');
   openModal();
   let lifetimeMinutes = 30;
@@ -1442,7 +1442,7 @@ function openChat(code, { creator = false, mode = lanMode ? 'lan' : 'firebase' }
       updateLocalRoom(room);
       if (currentRoomCode !== code) return;
       stopLocalRoom = watchLocalRoom(code, updateLocalRoom, () => {
-        if (currentRoomCode === code) showRoomError('Lost the local connection. Check your Wi-Fi and try again.');
+        if (currentRoomCode === code) showRoomError('Lost the connection to this room. Check your network and try again.');
       }, () => {
         pendingCancellations.clear();
         if (!isRoomHost) showToast('Host cleared the room');
@@ -1528,7 +1528,7 @@ async function requestLeaveRoom() {
   const confirmed = await confirmInModal({
     title: isRoomHost ? 'Leave and close this room?' : 'Leave this room?',
     message: isRoomHost
-      ? 'Leaving will close the room for everyone and remove its shared content.'
+      ? 'Both devices will lose access to the chat. Stored copies may remain.'
       : 'You can rejoin later with the room code while the room is still open.',
     confirmLabel: isRoomHost ? 'Close room' : 'Leave room'
   });
@@ -1549,7 +1549,7 @@ function showRoomDeletedNotice(expired = false) {
   closeModal();
   currentUploadController?.abort();
   chatView.hidden = true;
-  openModal('<div class="eyebrow">ROOM CLOSED</div><h2 class="modal-title">This room was deleted.</h2><p class="modal-copy" id="deleted-room-countdown"></p><div class="modal-actions"><button class="button button-primary" id="deleted-room-home" type="button">Go to home</button></div>');
+  openModal('<div class="eyebrow">ROOM CLOSED</div><h2 class="modal-title">This room has closed.</h2><p class="modal-copy" id="deleted-room-countdown"></p><div class="modal-actions"><button class="button button-primary" id="deleted-room-home" type="button">Go to home</button></div>');
   if (expired) modalContent.querySelector('.modal-title').textContent = 'This room has expired.';
   modal?.querySelector('.room-modal')?.classList.add('room-closed-notice');
   let secondsRemaining = 10;
@@ -1673,7 +1673,7 @@ document.querySelector('#clear-room-btn')?.addEventListener('click', async () =>
   if (!isRoomHost || !currentRoomCode) return;
   const confirmed = await confirmInModal({
     title: 'Clear this room?',
-    message: 'All messages and shared files will be removed from this room.',
+    message: 'This clears the chat and file list for both devices. Stored copies may remain.',
     confirmLabel: 'Clear room'
   });
   if (confirmed) await clearRoomContent();

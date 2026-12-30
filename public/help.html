@@ -60,6 +60,7 @@
         <a href="#features">Features</a>
         <a href="#how">How it works</a>
         <a href="#faq">FAQ</a>
+        <a href="#privacy">Privacy</a>
         <a href="#contact">Contact</a>
       </nav>
       <button class="theme-toggle" id="theme-toggle" aria-label="Toggle dark mode"><i data-lucide="sun-moon"></i></button>
@@ -190,11 +191,51 @@
           </details>
           <details>
             <summary>Who can join my room?</summary>
-            <p>Each room fits two devices. Anyone with the code can join as the second device, so keep it private. Messages and files are not end-to-end encrypted.</p>
+            <p>Anyone with the code can join as the second device. Keep the code private. The two-device limit does not guarantee that only those devices can access the data. <a href="#privacy">Read about room privacy</a>.</p>
           </details>
           <details>
             <summary>What happens when the room closes?</summary>
-            <p>Both devices lose access. Save anything you need before the timer runs out or the host leaves.</p>
+            <p>The chat closes on both devices. Save what you need before the timer runs out or the host closes the room. Stored copies can remain after that.</p>
+          </details>
+        </div>
+      </section>
+      <section class="help-faq help-privacy" id="privacy" aria-labelledby="privacy-title">
+        <div>
+          <h2 id="privacy-title">Privacy</h2>
+          <p><strong>Use LoopFlow for non-sensitive material.</strong> Messages and files are not end-to-end encrypted. Keep passwords, ID documents and confidential files out of rooms.</p>
+          <p>The timer closes the chat. It doesn’t guarantee that stored copies are deleted.</p>
+          <a href="#contact" class="faq-contact">Ask a privacy question <i data-lucide="arrow-right" aria-hidden="true"></i></a>
+        </div>
+        <div>
+          <details open>
+            <summary>Who can access my room?</summary>
+            <p>Keep your code, QR image and room link private. Anyone with them can join an available spot. The two-device limit applies to the join screen.</p>
+            <p>LoopFlow signs browsers into Firebase anonymously. The project’s access rules allow signed-in users outside your room to read or change active room content. This includes anonymous users. Admins can also read retained messages and files.</p>
+          </details>
+          <details>
+            <summary>Where do my messages and files go?</summary>
+            <p>LoopFlow uses Firebase. Firestore holds messages, room and device IDs, times, file names, folder paths and sizes. Files can be stored in Firestore or Firebase Storage. The Storage rules allow signed-in users to read files without checking room membership or expiry.</p>
+            <p>Browsers may exchange network information to connect directly using WebRTC. Regular messages and uploads still go through Firebase.</p>
+          </details>
+          <details>
+            <summary>What stays after a room closes?</summary>
+            <p>Closing a room ends the chat for both devices. Clearing it removes the messages and file list from view. Messages, parts of files and uploaded files can remain on the service with no guaranteed deletion date. Download links may still work.</p>
+            <p>Copies saved on either device stay there. On a shared device, remove downloads and clear browser history and site data when you finish.</p>
+          </details>
+          <details>
+            <summary>What does my browser remember?</summary>
+            <p>LoopFlow saves a device ID and your theme in the browser. It caches parts of the app. Room links can remain in history and the cache.</p>
+            <p>The QR scanner reads camera images on your device. You can enter the six digits instead. The paste button puts clipboard text in the message box for you to review before sending.</p>
+          </details>
+          <details>
+            <summary>How is usage measured?</summary>
+            <p>LoopFlow records an anonymous Firebase ID and the time it first saw that ID. Admins use stored records to count users, rooms, messages and files, and to measure transfer sizes. These records can outlast a room.</p>
+            <p>Vercel hosts the site. Pages load Google Tag Manager, fonts and libraries from external services. These services can receive your IP address. The tags that run can change independently of the app.</p>
+          </details>
+          <details>
+            <summary>What happens when I contact support?</summary>
+            <p>Firebase stores your email, topic, message, submission time and any reply and delivery status. We use your Firebase ID and the time of your last submission to limit repeat messages.</p>
+            <p>Authorized admins can read your request and reply through Gmail. Follow-ups go to the support mailbox. Support records stay separate from rooms and have no automatic deletion date.</p>
           </details>
         </div>
       </section>
@@ -218,7 +259,7 @@
           <label>Message
             <textarea name="message" rows="6" placeholder="How can we help?" maxlength="4000" required aria-describedby="contact-hint"></textarea>
           </label>
-          <p id="contact-hint">Leave out room codes, passwords and private links.</p>
+          <p id="contact-hint">Leave out room codes, passwords and private links. <a href="#privacy">How we handle your data</a></p>
           <button type="submit" class="help-cta" disabled>Send message <i data-lucide="send"></i></button>
           <noscript>Enable JavaScript to send a message.</noscript>
         </form>

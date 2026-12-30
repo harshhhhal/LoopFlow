@@ -28,7 +28,7 @@ function localAddress() {
 function json(response, status, body) { response.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': '*' }); response.end(JSON.stringify(body)); }
 function broadcast(room, type, payload) { for (const client of room.clients) client.write(`event: ${type}\ndata: ${JSON.stringify(payload)}\n\n`); }
 function snapshot(room) { return { roomId: room.id, expiresAt: room.expiresAt, lifetimeMinutes: room.lifetimeMinutes, activeUsers: room.activeUsers, messages: room.messages, files: room.files }; }
-function getRoom(id, response) { const room = rooms.get(id); if (!room || room.expiresAt <= Date.now()) { if (room) rooms.delete(id); json(response, 404, { error: 'This local room has expired.' }); return null; } return room; }
+function getRoom(id, response) { const room = rooms.get(id); if (!room || room.expiresAt <= Date.now()) { if (room) rooms.delete(id); json(response, 404, { error: 'This room has expired.' }); return null; } return room; }
 function body(request) { return new Promise((resolve, reject) => { let raw = ''; request.on('data', chunk => { raw += chunk; if (raw.length > MAX_BODY) reject(new Error('File is too large for this temporary room.')); }); request.on('end', () => { try { resolve(raw ? JSON.parse(raw) : {}); } catch { reject(new Error('Invalid request.')); } }); request.on('error', reject); }); }
 
 export const server = http.createServer(async (request, response) => {
