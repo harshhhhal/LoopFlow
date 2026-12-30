@@ -3,3 +3,7 @@ node_modules/
 .env
 .env.*
 !.env.example
+
+# Local task notes and project handoff
+/TASKS.md
+/LOOPFLOW_WORKING.json
