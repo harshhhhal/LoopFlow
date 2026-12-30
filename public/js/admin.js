@@ -227,7 +227,8 @@ function renderRooms() {
     const row = body.insertRow();
     const state = roomState(room, now);
     const id = row.insertCell();
-    id.textContent = room.id;
+    const shortId = room.id.replace(/^legacy-/, '').slice(0, 8);
+    id.textContent = shortId;
     if (['messages', 'files', 'bytes'].includes(sort)) {
       const noun = room[sort] === 1 ? sort.slice(0, -1) : sort;
       const summary = sort === 'bytes' ? formatBytes(room.bytes) : `${room[sort].toLocaleString()} ${noun}`;
@@ -242,7 +243,7 @@ function renderRooms() {
     const open = element('button', 'Open');
     open.type = 'button';
     open.dataset.action = 'select';
-    open.setAttribute('aria-label', 'Open room ' + room.id);
+    open.setAttribute('aria-label', 'Open session ' + shortId);
     open.addEventListener('click', () => openRoom(room));
     row.insertCell().append(open);
   }
@@ -274,7 +275,7 @@ function renderRoomDetails(room) {
 
 function openRoom(room) {
   selectedRoom = room;
-  $('#room-title').textContent = 'Room ' + room.id;
+  $('#room-title').textContent = 'Session ID ' + room.id;
   $('#copy-room span').textContent = '';
   roomStatus.textContent = '';
   renderRoomDetails(room);
@@ -288,7 +289,7 @@ $('#copy-room').addEventListener('click', async () => {
     await navigator.clipboard.writeText(room.id);
     if (room === selectedRoom) $('#copy-room span').textContent = 'Copied';
   } catch {
-    if (room === selectedRoom) roomStatus.textContent = 'Copy unavailable. Select the room ID above.';
+    if (room === selectedRoom) roomStatus.textContent = 'Copy unavailable. Select the session ID above.';
   }
 });
 
@@ -393,7 +394,7 @@ async function manageRoom(action) {
   }
   if (adminAuth.currentUser !== user) return;
   dialog.close();
-  feedback.textContent = expire ? `Room ${room.id} expired.` : 'Encrypted content deleted.';
+  feedback.textContent = expire ? 'Room expired.' : 'Encrypted content deleted.';
   feedback.hidden = false;
   await refreshMetrics();
 }

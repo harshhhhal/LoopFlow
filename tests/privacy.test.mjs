@@ -5,7 +5,7 @@ import { initializeApp } from 'firebase/app';
 import { initializeApp as privilegedApp } from 'firebase-admin/app';
 import { getFirestore as privilegedDb } from 'firebase-admin/firestore';
 import { getFirestore, connectFirestoreEmulator, setLogLevel, doc, collection, setDoc, getDocFromServer,
-  getDocsFromServer, updateDoc, deleteDoc, writeBatch, serverTimestamp, Bytes, terminate } from 'firebase/firestore';
+  getDocsFromServer, updateDoc, deleteDoc, writeBatch, serverTimestamp, Bytes, terminate, query, where, limit } from 'firebase/firestore';
 import { makeRoomCode, validRoomCode, normalizeRoomCode } from '../public/js/room-code.js';
 import { keyPair, pairDevices, seal, unseal } from '../public/js/crypto.js';
 import { cleanup, importUsage } from '../server/maintenance.mjs';
@@ -76,6 +76,17 @@ test('Approvals, immutable reports, cleanup and historical import', {skip: !emul
   await denied(getDocFromServer(doc(guest,'invites',code)));
   const attempt = doc(guest,'joinLimits',guestId);
   await setDoc(attempt,{code,checkedAt:serverTimestamp()});
+  const stale = uid();
+  await db.doc('joinLimits/'+stale).set({code,checkedAt:new Date(Date.now()-2*86400000)});
+  const expired = clientDb => query(collection(clientDb,'joinLimits'),
+    where('checkedAt','<=',new Date(Date.now()-86400000-60000)),limit(100));
+  await denied(getDocsFromServer(expired(other)));
+  await denied(getDocsFromServer(collection(admin,'joinLimits')));
+  await denied(deleteDoc(doc(admin,'joinLimits',guestId)));
+  const oldLookups = await getDocsFromServer(expired(admin));
+  assert.ok(oldLookups.docs.some(item => item.id === stale));
+  assert.ok(!oldLookups.docs.some(item => item.id === guestId));
+  await deleteDoc(doc(admin,'joinLimits',stale));
   assert((await getDocFromServer(doc(guest,'invites',code))).exists());
   await denied(setDoc(attempt,{code:makeRoomCode(),checkedAt:serverTimestamp()}));
   await setDoc(doc(guest,pairing),request);

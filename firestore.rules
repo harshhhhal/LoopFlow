@@ -43,7 +43,8 @@ service cloud.firestore {
         && validCode(request.resource.data.code)
         && request.resource.data.checkedAt == request.time
         && (resource == null || resource.data.checkedAt + duration.value(3, 's') <= request.time);
-      allow list, delete: if isAdmin() && resource.data.checkedAt + duration.value(1,'d') <= request.time;
+      // Keep the queried field on its own so Firestore can verify the range constraint.
+      allow list, delete: if isAdmin() && resource.data.checkedAt <= request.time - duration.value(1,'d');
     }
     function recentCode() {
       let lookup = get(/databases/$(database)/documents/joinLimits/$(request.auth.uid)).data;

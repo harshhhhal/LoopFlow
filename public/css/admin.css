@@ -448,6 +448,7 @@ html:has(.admin-page) { scrollbar-gutter: stable; }
   box-shadow: var(--shadow-lg);
 }
 #admin-management-panel::backdrop { background: rgb(7 16 28 / 38%); }
+#room-title { overflow-wrap: anywhere; }
 #room-close { height: 40px; border-radius: 50%; }
 #copy-room { margin-right: auto; padding: 6px; color: var(--secondary); font-size: 12px; }
 #copy-room:hover { color: var(--accent); }

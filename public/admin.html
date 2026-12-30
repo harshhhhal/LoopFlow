@@ -204,7 +204,7 @@
             <div class="room-tools">
               <label class="room-search">
                 <i data-lucide="search"></i>
-                <input id="room-search" type="search" placeholder="Search room ID" aria-label="Search room ID" aria-keyshortcuts="/" autocomplete="off">
+                <input id="room-search" type="search" placeholder="Search session ID" aria-label="Search session ID" aria-keyshortcuts="/" autocomplete="off">
                 <kbd aria-hidden="true">/</kbd>
               </label>
               <select id="room-filter" aria-label="Room status">
@@ -230,7 +230,7 @@
             <table>
               <thead>
                 <tr>
-                  <th>Room</th><th>Status</th><th>Created</th><th>Expires</th>
+                  <th>Session ID</th><th>Status</th><th>Created</th><th>Expires</th>
                   <th>Duration</th><th>Users</th><th>Owner</th><th aria-label="Details"></th>
                 </tr>
               </thead>
@@ -250,7 +250,7 @@
   <dialog id="admin-management-panel" aria-labelledby="room-title">
     <div class="panel-heading">
       <h2 id="room-title">Room details</h2>
-      <button id="copy-room" type="button" aria-label="Copy room ID" title="Copy room ID">
+      <button id="copy-room" type="button" aria-label="Copy full session ID" title="Copy full session ID">
         <i data-lucide="copy" aria-hidden="true"></i><span role="status"></span>
       </button>
       <button id="room-close" type="button" aria-label="Close room details" autofocus><i data-lucide="x"></i></button>

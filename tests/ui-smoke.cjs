@@ -550,8 +550,9 @@ async function run(browser) {
         ref=noop,uploadBytesResumable=noop,getDownloadURL=noop,
         getDocs=async name=>{
           if(!['analyticsUsers','sessions','usageEvents'].includes(name))throw Error('Unexpected analytics source');
-          const events=[{kind:'file',fileSize:2048},{kind:'text'}].map(event=>({data:()=>({...event,sessionId:'654321',createdAt:new Date()})}));
-          return {docs:name==='sessions'?[{id:'654321',data:()=>room}]:name==='usageEvents'?events:[]};
+          const sessionId='Ab12Cd34Ef56Gh78Ij90';
+          const events=[{kind:'file',fileSize:2048},{kind:'text'}].map(event=>({data:()=>({...event,sessionId,createdAt:new Date()})}));
+          return {docs:name==='sessions'?[{id:sessionId,data:()=>room}]:name==='usageEvents'?events:[]};
         },
         updateDoc=async (ref,value)=>Object.assign(room,value);
     `
@@ -578,7 +579,9 @@ async function run(browser) {
     }
   }
   await click('#tab-rooms');
+  assert.equal(await page.innerText('#admin-recent-rooms td:first-child'),'Ab12Cd34');
   await click('[data-action=select]');
+  assert.equal(await page.innerText('#room-title'),'Session ID Ab12Cd34Ef56Gh78Ij90');
   assert.equal(await page.innerText('#room-messages'),'1');
   assert.equal(await page.innerText('#room-files'),'1');
   assert.equal(await page.innerText('#room-volume'),'2.0 KB');
