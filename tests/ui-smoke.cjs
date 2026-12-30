@@ -552,7 +552,7 @@ async function run(browser) {
           if(!['analyticsUsers','sessions','usageEvents'].includes(name))throw Error('Unexpected analytics source');
           const sessionId='Ab12Cd34Ef56Gh78Ij90';
           const events=[{kind:'file',fileSize:2048},{kind:'text'}].map(event=>({data:()=>({...event,sessionId,createdAt:new Date()})}));
-          return {docs:name==='sessions'?[{id:sessionId,data:()=>room}]:name==='usageEvents'?events:[]};
+          return {docs:name==='sessions'?[{id:sessionId,data:()=>({...room,roomCode:'K7M4XR'})}]:name==='usageEvents'?events:[]};
         },
         updateDoc=async (ref,value)=>Object.assign(room,value);
     `
@@ -579,7 +579,9 @@ async function run(browser) {
     }
   }
   await click('#tab-rooms');
-  assert.equal(await page.innerText('#admin-recent-rooms td:first-child'),'Ab12Cd34');
+  await page.fill('#room-search','k7m4xr');
+  assert.equal(await page.innerText('#admin-recent-rooms td:first-child'),'K7M4XR');
+  await page.fill('#room-search','');
   await click('[data-action=select]');
   assert.equal(await page.innerText('#room-title'),'Session ID Ab12Cd34Ef56Gh78Ij90');
   assert.equal(await page.innerText('#room-messages'),'1');

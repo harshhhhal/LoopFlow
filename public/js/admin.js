@@ -227,8 +227,7 @@ function renderRooms() {
     const row = body.insertRow();
     const state = roomState(room, now);
     const id = row.insertCell();
-    const shortId = room.id.replace(/^legacy-/, '').slice(0, 8);
-    id.textContent = shortId;
+    id.textContent = room.roomCode || 'Unavailable';
     if (['messages', 'files', 'bytes'].includes(sort)) {
       const noun = room[sort] === 1 ? sort.slice(0, -1) : sort;
       const summary = sort === 'bytes' ? formatBytes(room.bytes) : `${room[sort].toLocaleString()} ${noun}`;
@@ -243,7 +242,7 @@ function renderRooms() {
     const open = element('button', 'Open');
     open.type = 'button';
     open.dataset.action = 'select';
-    open.setAttribute('aria-label', 'Open session ' + shortId);
+    open.setAttribute('aria-label', 'Open room ' + (room.roomCode || formatDate(room.createdAt)));
     open.addEventListener('click', () => openRoom(room));
     row.insertCell().append(open);
   }

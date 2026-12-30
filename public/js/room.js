@@ -52,7 +52,7 @@ export async function createRoom(code, lifetimeMinutes = 30) {
   const expiresAt = Timestamp.fromMillis(Date.now() + Number(lifetimeMinutes) * 60000);
   const batch = writeBatch(db);
   batch.set(session, {
-    ownerId, guestId: null, activeUsers: 1, status: 'active', clearing: false,
+    roomCode: code, ownerId, guestId: null, activeUsers: 1, status: 'active', clearing: false,
     createdAt: serverTimestamp(), expiresAt, lifetimeMinutes: Number(lifetimeMinutes)
   });
   batch.set(doc(db, 'invites', code), { sessionId: session.id, publicKey: keys.publicKey, expiresAt });

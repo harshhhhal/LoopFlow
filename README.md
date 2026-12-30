@@ -41,12 +41,12 @@ This depends on the integrity of the delivered website, the browser and both dev
 
 ### How measurement works
 
-The [dashboard](public/js/admin.js) uses three collections. It never requests message, file, pairing or invitation documents. Approved admins can expire sessions and request deletion of closed-room content. A reporting ID cannot be used as a join code.
+The [dashboard](public/js/admin.js) shows the six-character room code in Room logs. **An authorized admin who sees a live code can join as the guest if the spot is open.** The dashboard itself does not display messages, files or encryption keys. Admins can expire sessions and request deletion of closed-room content. Open shows the full session ID used to match activity, even when a code is reused. Older records with no saved code show “Unavailable”.
 
 | Collection | Retained fields and purpose |
 | --- | --- |
 | `analyticsUsers` | Anonymous Firebase ID and first-seen time. The dashboard counts distinct first-seen IDs and room owners in each UTC range, as before. |
-| `sessions` | Random session ID, owner ID, creation and expiry times, duration, status and membership state. Guest ID is cleared on leave, close or cleanup. Used for room counts, duration, filters and activity. |
+| `sessions` | Room code, random session ID, owner ID, creation and expiry times, duration, status and membership state. Guest ID is cleared on leave, close or cleanup. Used for room counts, duration, filters and activity. |
 | `usageEvents` | Session ID, time, text or file kind and file size. A successful text or file commit writes one event atomically with the encrypted entry. Chunks, canceled uploads and failed writes add no events. File totals measure published uploads, not downloads. |
 
 Reporting records are pseudonymous and have no automatic expiry. Clearing or deleting content leaves these totals intact. Counts are estimates because participants report file sizes and browsers can reset anonymous authentication. Vercel serves the bundled fonts, icons, QR code library and Firebase SDK. Google Tag Manager no longer runs in these pages. An optional checkbox in Help under Privacy allows the [page-view endpoint](api/page-view.mjs) to send a fixed Home, Chat or Help URL and random tab ID to Google Analytics. It forwards no visitor IP header, referrer, link parameters, room ID or form fields. It is off by default. Turning it off stops future page views. This does not affect the Firebase dashboard.

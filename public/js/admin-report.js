@@ -94,8 +94,10 @@ export function roomState(room, now = Date.now()) {
 
 export function filterRooms(rooms, { search, status, sort, slice }, now = Date.now()) {
   const term = search.replace(/\s/g, '');
+  const code = term.toUpperCase();
   const matches = rooms.filter(room => {
-    if (!room.id.includes(term) || (status && roomState(room, now) !== status)) return false;
+    if (!room.id.includes(term) && !room.roomCode?.includes(code)) return false;
+    if (status && roomState(room, now) !== status) return false;
     if (!slice) return true;
     const created = asDate(room.createdAt);
     return created >= slice.from && created < slice.until;

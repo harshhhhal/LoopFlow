@@ -198,7 +198,7 @@
             <summary>Who can access my room?</summary>
             <p>Anyone with the six-character code, QR image or link can take the open guest spot. The first guest joins automatically and can read and save earlier messages and files. LoopFlow does not verify who is on the other device.</p>
             <p>If you shared the code by mistake, close the room and create a new one. Clearing the chat keeps the same code. Each anonymous account can try one code every three seconds.</p>
-            <p>Firebase signs browsers in anonymously. Cloud rules restrict content to the host and one guest while the room is open. Admins can see activity and close a room. The dashboard has no access to the messages, files or encryption keys.</p>
+            <p>Firebase signs browsers in anonymously. Cloud rules restrict content to the host and one guest. Authorized admins can see room codes and activity and close rooms. An admin with a live code can join as the guest if the spot is open. The dashboard itself does not display messages, files or encryption keys.</p>
           </details>
           <details>
             <summary>Where do my messages and files go?</summary>
@@ -217,7 +217,7 @@
           </details>
           <details>
             <summary>How is usage measured?</summary>
-            <p>Usage reports retain anonymous sign-in IDs, first-seen times, random session IDs, hosts, activity times and file sizes. These let admins count users, rooms, texts, files and bytes after cleanup. They have no automatic expiry.</p>
+            <p>Usage reports retain room codes, anonymous sign-in IDs, first-seen times, random session IDs, hosts, activity times and file sizes. A saved code cannot reopen a closed room. Reports have no automatic expiry.</p>
             <p>Vercel serves the site, including fonts, icons and QR tools. Vercel and Firebase receive network information such as IP addresses. Firestore keeps the last code lookup and time per anonymous account to slow guesses. Admin sign-in triggers cleanup of lookups older than one day.</p>
             <p><label><input id="share-page-views" type="checkbox"> Share page views with Google Analytics</label></p>
             <p>Optional and off by default. When enabled, the server can forward the page name (Home, Chat or Help) and a random tab ID. Your choice stays in this browser. Uncheck to stop future page views. Room statistics above are separate.</p>

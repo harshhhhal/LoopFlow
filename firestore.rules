@@ -112,11 +112,13 @@ service cloud.firestore {
         && getAfter(/databases/$(database)/documents/sessions/$(id)).data.guestId == null);
     }
 
-    // Reports use the random session ID. No join codes, keys or payloads belong here.
+    // Match the displayed code to the invitation. Older clients omit roomCode.
     match /sessions/{id} {
       function validSession(d) {
         return id.matches('[A-Za-z0-9]{20}') && signedIn()
-          && d.keys().hasOnly(['ownerId','guestId','activeUsers','createdAt','expiresAt','lifetimeMinutes','status','clearing'])
+          && d.keys().hasOnly(['roomCode','ownerId','guestId','activeUsers','createdAt','expiresAt','lifetimeMinutes','status','clearing'])
+          && (!('roomCode' in d) || (validCode(d.roomCode)
+            && getAfter(/databases/$(database)/documents/cleanup/$(id)).data.code == d.roomCode))
           && d.ownerId == request.auth.uid && d.guestId == null && d.activeUsers == 1 && d.clearing == false
           && d.createdAt == request.time && d.status == 'active'
           && d.lifetimeMinutes in [10,30,60,120] && d.expiresAt > request.time
